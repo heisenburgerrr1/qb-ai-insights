@@ -1,0 +1,1149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QB AI Insights</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* Ledger palette: ledger-paper background, bottle-green ink, red ink for negatives. */
+  :root {
+    --paper: #F3F6F2; --sheet: #FFFFFF; --ink: #1B2A24; --muted: #5C6B64; --rule: #D5DED7;
+    --bottle: #16392E; --bottle-2: #1F4A3C; --green: #2F7D5B; --green-soft: #E3EFE8;
+    --red: #B3261E; --amber: #8A5A00; --amber-soft: #FBF1DC; --focus: #8FD1B0;
+    --num: "Bahnschrift", "DIN Alternate", "Barlow", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 15px/1.5 var(--ui); color: var(--ink); background: var(--paper);
+         display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+  a { color: var(--green); }
+  :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  .hidden { display: none !important; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+
+  /* ---- sidebar ---- */
+  aside { background: var(--bottle); color: #E6EFEA; display: flex; flex-direction: column; height: 100vh;
+          position: sticky; top: 0; padding: 1.1rem .9rem; gap: 1.1rem; }
+  aside :focus-visible { outline-color: var(--focus); }
+  .brand { font-family: var(--num); font-size: 1.25rem; font-weight: 600; letter-spacing: .01em; padding: 0 .4rem; }
+  .brand small { display: block; font-family: var(--ui); font-size: .78rem; font-weight: 400; color: #A9C2B6; letter-spacing: 0; }
+  .company label { display: block; font-size: .78rem; color: #A9C2B6; padding: 0 .4rem .25rem; }
+  .company select { width: 100%; background: var(--bottle-2); color: #fff; border: 1px solid #3B6656;
+                    border-radius: 6px; padding: .45rem .5rem; }
+  .company .one { padding: .45rem .5rem; background: var(--bottle-2); border-radius: 6px; font-weight: 600; }
+  nav { display: flex; flex-direction: column; gap: 2px; }
+  nav a { color: #D3E2DA; text-decoration: none; padding: .5rem .6rem; border-radius: 6px; display: flex;
+          justify-content: space-between; align-items: center; }
+  nav a:hover { background: var(--bottle-2); color: #fff; }
+  nav a[aria-current="page"] { background: #F3F6F2; color: var(--bottle); font-weight: 600; }
+  nav .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+  .chats { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid #2E5A4A; padding-top: .8rem; }
+  .chats-head { display: flex; justify-content: space-between; align-items: center; padding: 0 .4rem .4rem; }
+  .chats-head span { font-size: .78rem; color: #A9C2B6; }
+  .chats-head button { background: transparent; color: #E6EFEA; border-color: #3B6656; font-size: .8rem; padding: .2rem .6rem; }
+  .chats-head button:hover { border-color: var(--focus); }
+  #chat-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+  #chat-list a { display: block; color: #D3E2DA; text-decoration: none; padding: .38rem .6rem; border-radius: 6px;
+                 font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #chat-list a:hover { background: var(--bottle-2); color: #fff; }
+  #chat-list a[aria-current="true"] { background: var(--bottle-2); color: #fff; box-shadow: inset 3px 0 0 var(--focus); }
+  #chat-list .empty { font-size: .8rem; color: #8FAA9D; padding: .2rem .6rem; }
+  .pulse.late b { color: #FFD98A; }
+  .pulse { font-size: .82rem; color: #A9C2B6; padding: .6rem; border-top: 1px solid #2E5A4A; }
+  .pulse b { display: block; color: #fff; font-weight: 600; font-size: .88rem; }
+  .pulse .running b { color: #FFD98A; }
+  .pulse .bad b { color: #FFB4AB; }
+
+  /* ---- main ---- */
+  main { min-width: 0; height: 100vh; overflow-y: auto; }
+  .view { max-width: 980px; margin: 0 auto; padding: 1.6rem 2rem 3rem; }
+  h1 { font-family: var(--num); font-weight: 600; font-size: 1.6rem; margin: 0 0 .2rem; letter-spacing: .005em; }
+  h2 { font-family: var(--num); font-weight: 600; font-size: 1.1rem; margin: 1.8rem 0 .5rem; }
+  .lede { color: var(--muted); margin: 0 0 1.2rem; max-width: 70ch; }
+  .muted { color: var(--muted); } .small { font-size: .86rem; }
+  .ok { color: var(--green); font-weight: 600; } .bad { color: var(--red); font-weight: 600; } .warn { color: var(--amber); font-weight: 600; }
+  .panel { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: 1rem 1.2rem; margin: 0 0 1rem; }
+  .panel > h2:first-child { margin-top: 0; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: .82rem; }
+  td.n, th.n { text-align: right; font-family: var(--num); font-variant-numeric: tabular-nums; }
+  .neg { color: var(--red); }
+  button { cursor: pointer; border: 1px solid var(--rule); background: var(--sheet); color: var(--bottle);
+           border-radius: 6px; padding: .42rem .9rem; font-weight: 600; font-size: .9rem; }
+  button:hover { border-color: var(--green); }
+  button.primary { background: var(--bottle); border-color: var(--bottle); color: #fff; }
+  button.primary:hover { background: var(--bottle-2); }
+  button.danger { color: var(--red); }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=text], input[type=password], input[type=date], select.field, textarea {
+    padding: .45rem .55rem; border: 1px solid #BFCBC3; border-radius: 6px; background: #fff; width: 100%; max-width: 520px; }
+  label.f { display: block; font-weight: 600; font-size: .88rem; margin: .8rem 0 .25rem; }
+  .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .note { background: var(--amber-soft); border: 1px solid #EED7A6; border-radius: 6px; padding: .55rem .8rem; font-size: .86rem; margin: .7rem 0; }
+  code, .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: .86rem; background: #EAF0EC; padding: .05rem .3rem; border-radius: 4px; }
+  .msgline { margin-left: .5rem; font-size: .88rem; }
+
+  /* ---- chat ---- */
+  #view-chat { max-width: none; padding: 0; height: 100%; display: flex; flex-direction: column; }
+  #chat-bar { display: flex; align-items: center; gap: .5rem; padding: .7rem 2rem; border-bottom: 1px solid var(--rule); background: var(--paper); }
+  #chat-title { flex: 1; font-family: var(--num); font-weight: 600; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #chat-bar button { font-size: .84rem; padding: .3rem .75rem; }
+  #log { flex: 1; overflow-y: auto; padding: 1.4rem 2rem 1rem; }
+  #log > * { max-width: 900px; margin-left: auto; margin-right: auto; }
+  .msg { margin: 1rem auto; }
+  .bubble { padding: .75rem 1rem; border-radius: 8px; line-height: 1.55; width: fit-content; max-width: 100%; overflow-x: auto; }
+  .user .bubble { background: var(--bottle); color: #fff; margin-left: auto; max-width: 75%; }
+  .assistant .bubble { background: var(--sheet); border: 1px solid var(--rule); }
+  .bubble p { margin: .3rem 0; }
+  .bubble table, .call table { margin: .4rem 0; width: auto; }
+  .bubble th, .bubble td, .call th, .call td { border: 1px solid var(--rule); padding: .25rem .55rem; }
+  .bubble th, .call th { background: #EEF3EF; color: var(--ink); }
+  .error .bubble { border-color: var(--red); color: var(--red); }
+  .notice .bubble { background: var(--green-soft); border-color: #C3DCCD; font-size: .9rem; }
+  details.data { margin: .4rem 0 0 .2rem; font-size: .85rem; color: var(--muted); }
+  details.data summary { cursor: pointer; }
+  .call { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: .5rem .7rem; margin: .4rem 0; color: var(--ink); overflow-x: auto; }
+  .call code { font-size: .8rem; }
+  .meta { color: var(--muted); font-size: .8rem; margin-top: .25rem; }
+  .chart { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: .7rem .9rem; margin: .5rem 0; max-width: 760px; }
+  .chart h3 { font-family: var(--num); font-weight: 600; font-size: 1rem; margin: 0 0 .3rem; }
+  .chart svg text { font-family: var(--ui); }
+  .actions { display: flex; gap: .5rem; margin: .4rem 0; flex-wrap: wrap; }
+  .actions a, .actions button { font-size: .82rem; border: 1px solid var(--rule); background: var(--sheet); color: var(--green);
+    border-radius: 6px; padding: .25rem .7rem; text-decoration: none; font-weight: 600; }
+  #composer { border-top: 1px solid var(--rule); background: var(--sheet); padding: .8rem 2rem; }
+  #composer .inner { max-width: 900px; margin: 0 auto; }
+  #examples { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .55rem; }
+  #examples button { font-weight: 400; font-size: .82rem; background: var(--paper); border-radius: 999px; padding: .22rem .75rem; color: var(--ink); }
+  #ask-form { display: flex; gap: .5rem; }
+  #q { flex: 1; resize: none; height: 3rem; max-width: none; }
+  #warn { color: var(--red); font-weight: 600; }
+
+  /* ---- settings / setup ---- */
+  .steps { display: flex; gap: .4rem; margin: .2rem 0 1.2rem; flex-wrap: wrap; }
+  .steps span { padding: .25rem .8rem; border-radius: 999px; background: #E2E9E4; color: var(--muted); font-size: .85rem; font-weight: 600; }
+  .steps span.on { background: var(--bottle); color: #fff; }
+  .steps span.done { background: var(--green-soft); color: var(--green); }
+  td.c { text-align: center; width: 4.5rem; }
+  ol.check li { margin: .4rem 0; }
+  #live { padding: .6rem .8rem; border-radius: 6px; background: var(--paper); margin-top: .7rem; font-size: .92rem; }
+
+  /* ---- status ---- */
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .2rem 1.5rem; margin: .2rem 0 0; }
+  .facts div { padding: .35rem 0; border-bottom: 1px solid var(--rule); }
+  .facts dt { font-size: .8rem; color: var(--muted); }
+  .facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  tr.success td.st { color: var(--green); font-weight: 600; }
+  tr.partial td.st { color: var(--amber); font-weight: 600; }
+  tr.error td.st, tr.rejected td.st { color: var(--red); font-weight: 600; }
+  tr.running td.st { color: var(--amber); }
+  .problems { border-color: #E9B8B3; background: #FDF3F2; }
+  .problems li { margin: .3rem 0; }
+  .dl-list { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .dl-list a { border: 1px solid var(--rule); background: var(--sheet); border-radius: 6px; padding: .3rem .65rem; text-decoration: none; font-size: .88rem; }
+  .dl-list a:hover { border-color: var(--green); }
+
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    aside { height: auto; position: static; flex-direction: row; flex-wrap: wrap; align-items: center; padding: .7rem; gap: .6rem; }
+    nav { flex-direction: row; overflow-x: auto; width: 100%; } nav a { white-space: nowrap; }
+    .pulse, .chats { display: none; } .company { flex: 1; min-width: 160px; } .company label { display: none; }
+    main { height: auto; } .view { padding: 1rem; } #log { padding: 1rem; } #chat-bar { padding: .6rem 1rem; } #composer { padding: .7rem 1rem; }
+    #view-chat { height: calc(100vh - 120px); }
+    #examples { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .2rem; } #examples button { white-space: nowrap; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<aside id="side">
+  <div class="brand">QB AI Insights<small>Read-only insights for QuickBooks Desktop</small></div>
+  <div class="company" id="company-box">
+    <label for="company">Company</label>
+    <select id="company" class="hidden" aria-label="Company file"></select>
+    <div class="one" id="company-one">No company synced yet</div>
+  </div>
+  <nav id="nav" aria-label="Main">
+    <a href="/chat" data-view="chat">Ask</a>
+    <a href="/status" data-view="status">Sync status <span class="dot hidden" id="status-dot" title="Problems in the latest sync"></span></a>
+    <a href="/data" data-view="data">Data and exports</a>
+    <a href="/settings" data-view="settings">Settings <span class="dot hidden" id="settings-dot" title="AI key missing"></span></a>
+  </nav>
+  <div class="chats" id="chats">
+    <div class="chats-head"><span>Recent chats</span><button type="button" id="btn-new-chat">New chat</button></div>
+    <ul id="chat-list"></ul>
+  </div>
+  <div class="pulse" id="pulse"><b>Checking…</b><span></span></div>
+</aside>
+
+<main id="main">
+  <!-- ================= Ask ================= -->
+  <section id="view-chat" class="view hidden">
+    <div id="chat-bar">
+      <div id="chat-title">New chat</div>
+      <button type="button" id="btn-new-chat-2">New chat</button>
+      <button type="button" class="danger hidden" id="btn-delete-chat">Delete this chat</button>
+    </div>
+    <div id="log">
+      <p id="warn"></p>
+      <div class="msg assistant" id="intro"><div class="bubble">
+        <p>Ask about the synced QuickBooks data: revenue, expenses and profit by month or for all time, comparisons between periods, expenses by vendor, sales by customer, item or rep, inventory values, overdue invoices and bills, possible duplicates, the balance sheet, jobs and tax.</p>
+        <p>Nothing here can change QuickBooks. Every figure comes from a lookup you can open under <b>Data used</b>.</p>
+      </div></div>
+    </div>
+    <div id="composer"><div class="inner">
+      <div id="examples"></div>
+      <form id="ask-form">
+        <textarea id="q" placeholder="Ask a question about the company" maxlength="2000" aria-label="Question"></textarea>
+        <button id="send" class="primary" type="submit">Ask</button>
+      </form>
+    </div></div>
+  </section>
+
+  <!-- ================= Sync status ================= -->
+  <section id="view-status" class="view hidden">
+    <h1>Sync status</h1>
+    <p class="lede" id="st-lede">Loading…</p>
+    <div class="panel problems hidden" id="st-problems">
+      <h2>Problems in the latest sync</h2>
+      <p class="small muted">These parts were skipped; everything else synced. Send these lines to the developer.</p>
+      <ul id="st-problem-list"></ul>
+    </div>
+    <div class="panel"><h2>Company</h2><dl class="facts" id="st-company"></dl></div>
+    <div class="panel"><h2>Lists</h2>
+      <table><thead><tr><th>List</th><th class="n">Records</th><th>Last synced (UTC)</th><th>Mode</th><th class="n">Changed last sync</th></tr></thead><tbody id="st-lists"></tbody></table></div>
+    <div class="panel"><h2>Transactions</h2>
+      <table><thead><tr><th>Type</th><th class="n">Records</th><th>First date</th><th>Last date</th><th>Mode</th><th class="n">Changed last sync</th></tr></thead><tbody id="st-txns"></tbody></table>
+      <p class="small muted" id="st-pl"></p></div>
+    <div class="panel"><h2>Web Connector sessions</h2>
+      <table><thead><tr><th class="n">Run</th><th>Started (UTC)</th><th>Status</th><th class="n">OK / sent</th><th>Error</th></tr></thead><tbody id="st-runs"></tbody></table>
+      <div class="row" style="margin-top:.8rem">
+        <button type="button" id="btn-full">Re-read everything on the next sync</button>
+        <span class="small muted" id="full-msg">Normally only records changed since the last sync are fetched.</span>
+      </div></div>
+  </section>
+
+  <!-- ================= Data and exports ================= -->
+  <section id="view-data" class="view hidden">
+    <h1>Data and exports</h1>
+    <p class="lede">Download the synced data as CSV files that open in Excel. Downloads use the company chosen in the sidebar.</p>
+    <div class="panel"><h2>Records</h2>
+      <div class="row">
+        <select class="field" id="dx-set" style="max-width:380px" aria-label="What to export"></select>
+        <select class="field hidden" id="dx-type" style="max-width:200px" aria-label="Transaction type"></select>
+      </div>
+      <div class="row hidden" id="dx-dates" style="margin-top:.5rem">
+        <label class="small">From <input type="date" id="dx-from"></label>
+        <label class="small">To <input type="date" id="dx-to"></label>
+      </div>
+      <div class="row" style="margin-top:.7rem"><button class="primary" type="button" id="dx-go">Download CSV</button>
+        <span class="small muted" id="dx-desc"></span></div>
+    </div>
+    <div class="panel"><h2>QuickBooks reports</h2>
+      <p class="small muted">QuickBooks' own reports, exactly as stored at the last sync.</p>
+      <div id="dx-reports"></div>
+    </div>
+  </section>
+
+  <!-- ================= Settings and first-run setup ================= -->
+  <section id="view-settings" class="view hidden">
+    <h1 id="set-title">Settings</h1>
+    <p class="lede" id="set-intro">Changes apply immediately; no restart needed.</p>
+    <div id="steps" class="steps hidden"><span data-step="1">1 AI model</span><span data-step="2">2 Connect QuickBooks</span><span data-step="3">3 Finish</span></div>
+
+    <div class="panel" id="card-ai" data-step="1">
+      <h2>AI model and API key</h2>
+      <p class="small muted">The AI only explains numbers this app works out from your synced QuickBooks data. It never sees the whole company file and cannot change anything in QuickBooks.</p>
+      <label class="f" for="provider">AI provider</label>
+      <select class="field" id="provider"></select>
+      <label class="f" for="key">API key</label>
+      <div class="row">
+        <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your API key">
+        <button id="btn-models" type="button">Check key and list models</button>
+      </div>
+      <p class="small muted" id="key-state"></p>
+      <p class="small muted">No key yet? Create one in <a id="key-link" href="#" target="_blank" rel="noopener noreferrer"></a> and paste it above. It is saved only on this computer and never shown again.</p>
+      <div class="note"><b>Privacy:</b> <span id="privacy"></span></div>
+      <div id="models" class="hidden">
+        <div class="row" style="justify-content:space-between;margin-top:.6rem">
+          <label class="small"><input type="checkbox" id="flash-only" checked> <span id="fast-label">Show only fast, low-cost models</span></label>
+          <button id="btn-test-all" type="button">Test all shown</button>
+        </div>
+        <table><thead><tr><th class="c">Main</th><th class="c">Backup</th><th>Model</th><th>Test</th><th></th></tr></thead><tbody id="model-rows"></tbody></table>
+        <p class="small muted">Choose one main model and up to 4 backups. When the main model is busy, the backups are tried in order. A model that fails a test is often just busy.</p>
+      </div>
+      <div class="row" style="margin-top:.8rem">
+        <button id="btn-save-ai" class="primary" type="button">Save AI settings</button>
+        <button id="btn-remove-key" class="danger hidden" type="button">Remove saved key</button>
+        <span id="ai-msg" class="msgline"></span>
+      </div>
+    </div>
+
+    <div class="panel" id="card-qb" data-step="2">
+      <h2>Connect QuickBooks (Web Connector)</h2>
+      <label class="f" for="sync-every" style="margin-top:0">Automatic sync (choose this before downloading the .qwc file)</label>
+      <div class="row"><select class="field" id="sync-every" style="max-width:340px"></select><span id="sync-msg" class="msgline"></span></div>
+      <p class="small muted">Runs only while the Web Connector is running and QuickBooks has the company file open. Already added the app before? In the Web Connector tick <b>Auto-Run</b> and type the minutes in <b>Every-Min</b>.</p>
+      <label class="small" style="display:block;margin-top:.6rem"><input type="checkbox" id="when-closed"> Sync even when QuickBooks is closed</label>
+      <div class="small muted" id="when-closed-help">
+        <p style="margin:.3rem 0">The Web Connector then opens the company file in the background by itself. It needs, once, in QuickBooks as Admin
+        (single-user mode): <b>Edit</b>, <b>Preferences</b>, <b>Integrated Applications</b>, <b>Company Preferences</b>, select
+        <b>QB AI Insights</b>, <b>Properties</b>, tick <b>Allow access for this application even when QuickBooks isn't running</b>, then OK.
+        The QuickBooks Admin user must have a password. It can't sync while QuickBooks has a <i>different</i> company file open.
+        The app learns each row's company file from its first sync. <span id="closed-msg" class="msgline"></span></p>
+      </div>
+      <p class="note hidden" id="shared-note">A Web Connector login below has synced more than one company file, so it can't be used while QuickBooks is closed (the app wouldn't know which file to open). Download a separate .qwc for each extra company under <b>Add another company file</b>, add it in the Web Connector, and remove the old row for that company.</p>
+      <table class="hidden" id="logins" style="max-width:720px;margin-top:.4rem"><thead><tr><th>Web Connector login</th><th>Company file it syncs</th><th>Last seen (UTC)</th></tr></thead><tbody></tbody></table>
+      <ol class="check">
+        <li>Open <b>QuickBooks</b> and the company file. The first time, log in as <b>Admin</b> in single-user mode.</li>
+        <li><button id="btn-qwc" type="button">Download the Web Connector file (.qwc)</button></li>
+        <li>Open <b>Web Connector</b> from the Windows Start menu. Click <b>Add an Application</b>, choose the downloaded file and click <b>OK</b>.</li>
+        <li>When QuickBooks asks, choose <b>Yes, whenever this QuickBooks company file is open</b>, then <b>Continue</b> and <b>Done</b>.</li>
+        <li>In the Web Connector, click the <b>Password</b> box on the new row, type the password below, press <b>Enter</b> and click <b>Yes</b>.</li>
+        <li>Tick the box on the left of the row and click <b>Update Selected</b>.</li>
+      </ol>
+      <table style="max-width:600px">
+        <tr><th>Web Connector username</th><td><span id="qb-user" class="mono"></span></td></tr>
+        <tr><th>Web Connector password</th><td><span id="qb-pass" class="mono">••••••••••</span>
+          <button id="btn-show-pass" type="button">Show</button> <button id="btn-copy-pass" type="button">Copy</button></td></tr>
+      </table>
+      <div id="live">Checking the connection…</div>
+      <details style="margin-top:.9rem"><summary><b>Add another company file</b></summary>
+        <p class="small muted">Each company file needs its own row in the Web Connector. Open that file in QuickBooks, add this download in the Web Connector and use the same password (it has its own login name, so the app knows which file the row belongs to). The sidebar then lets you choose the company.</p>
+        <div class="row"><input id="other-name" type="text" maxlength="40" placeholder="Short name, e.g. Client B" style="max-width:260px">
+          <button id="btn-other-qwc" type="button">Download .qwc for it</button></div>
+      </details>
+    </div>
+
+    <div class="panel hidden" id="card-data">
+      <h2>Data and privacy</h2>
+      <label class="small"><input type="checkbox" id="chat-history"> Save chat history on this computer</label>
+      <p class="small muted">Saved chats appear under Recent chats in the sidebar. Answers can contain client figures, so turn this off on shared computers. <span id="hist-msg" class="msgline"></span></p>
+      <div class="row" style="margin-bottom:1rem"><button type="button" class="danger" id="btn-clear-history">Delete all chat history</button></div>
+      <label class="small"><input type="checkbox" id="raw-xml"> Keep raw QuickBooks responses for troubleshooting</label>
+      <p class="small muted">Useful while testing with the sample company. Turn it off for real client data so fewer copies are stored. <span id="raw-msg" class="msgline"></span></p>
+      <p class="small muted">Settings file: <code id="where-env"></code><br>Synced data: <code id="where-data"></code><br>Both stay on this computer. Keep them private.</p>
+    </div>
+
+    <div class="panel hidden" id="card-stop">
+      <h2>Stop the app</h2>
+      <p class="small muted">Stops the background app. Start it again from the Start menu.</p>
+      <button id="btn-stop" class="danger" type="button">Stop QB AI Insights</button> <span id="stop-msg" class="msgline"></span>
+    </div>
+
+    <div class="panel hidden" id="card-finish" data-step="3">
+      <h2>Finish</h2>
+      <p>Everything can be changed later under Settings.</p>
+      <button id="btn-finish" class="primary" type="button">Finish and start asking</button> <span id="finish-msg" class="msgline"></span>
+    </div>
+
+    <div class="row hidden" id="wizard-nav" style="justify-content:space-between">
+      <button id="btn-back" type="button">Back</button>
+      <button id="btn-next" class="primary" type="button">Next</button>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+// Everything from the server is inserted with textContent / createElement,
+// never innerHTML, so names typed into QuickBooks can't inject HTML.
+const $ = id => document.getElementById(id);
+function el(tag, attrs, text) {
+  const node = document.createElement(tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                               body: JSON.stringify(body || {}) });
+  const data = await r.json().catch(() => ({ error: "Unexpected response (" + r.status + ")" }));
+  if (!r.ok || data.error) throw new Error(data.error || ("Error " + r.status));
+  return data;
+}
+function say(id, text, cls) { const e = $(id); e.textContent = text || ""; e.className = "msgline " + (cls || ""); }
+function ago(iso) {
+  if (!iso) return "never";
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (!isFinite(s)) return iso;
+  if (s < 90) return "just now";
+  if (s < 5400) return Math.round(s / 60) + " minutes ago";
+  if (s < 172800) return Math.round(s / 3600) + " hours ago";
+  return new Date(iso).toLocaleDateString();
+}
+const NUM = /^-?\$?-?\(?[\d,]+(\.\d+)?\)?%?$/;
+
+/* ================= app shell: company, live status, routing ================= */
+const App = {
+  status: null, settings: null, view: null, listeners: [],
+  company() { const s = $("company"); return s.value || null; },
+  withCompany(url) {
+    const c = App.company();
+    return c && App.status && App.status.companies.length > 1
+      ? url + (url.includes("?") ? "&" : "?") + "company=" + encodeURIComponent(c) : url;
+  },
+  onStatus(fn) { App.listeners.push(fn); },
+};
+
+function remembered() { try { return localStorage.getItem("qbai.company"); } catch (e) { return null; } }
+function remember(v) { try { localStorage.setItem("qbai.company", v); } catch (e) { /* storage blocked */ } }
+
+function renderCompanies(s) {
+  const sel = $("company"), list = s.companies || [];
+  const known = [...sel.options].map(o => o.value).join("|");
+  if (known !== list.map(c => c.company_file).join("|")) {
+    const keep = sel.value || remembered();
+    sel.replaceChildren(...list.map(c => { const o = el("option", { value: c.company_file }, c.company_name); o.title = c.company_file; return o; }));
+    if (keep && list.some(c => c.company_file === keep)) sel.value = keep;
+  }
+  sel.classList.toggle("hidden", list.length < 2);
+  $("company-one").classList.toggle("hidden", list.length >= 2);
+  $("company-one").textContent = list.length ? list[0].company_name : "No company synced yet";
+}
+
+async function refreshStatus() {
+  try {
+    const r = await fetch(App.withCompany("/api/status"), { headers: { "Accept": "application/json" } });
+    const s = await r.json();
+    App.status = s;
+    renderCompanies(s);
+    const run = (s.recent_runs || [])[0], p = $("pulse");
+    p.className = "pulse";
+    if (run && run.status === "running") {
+      p.classList.add("running");
+      p.firstChild.textContent = "Syncing now";
+      p.lastChild.textContent = `${run.responses_ok || 0} of ${run.requests_sent || "?"} steps`;
+    } else if (s.sync_health && s.sync_health.late) {
+      p.classList.add("late");
+      p.firstChild.textContent = "Automatic sync is late";
+      p.lastChild.textContent = `Last sync ${ago(s.last_successful_sync)}. Is the Web Connector running?`;
+    } else {
+      if (run && ["error", "rejected"].includes(run.status)) p.classList.add("bad");
+      p.firstChild.textContent = s.last_successful_sync ? "Synced " + ago(s.last_successful_sync) : "Not synced yet";
+      p.lastChild.textContent = s.ai.configured ? `AI: ${s.ai.model}` : "AI key missing";
+    }
+    $("status-dot").classList.toggle("hidden", !(s.latest_run_problems || []).length);
+    $("settings-dot").classList.toggle("hidden", !!s.ai.configured);
+    App.listeners.forEach(fn => fn(s));
+  } catch (e) {
+    $("pulse").className = "pulse bad";
+    $("pulse").firstChild.textContent = "App not reachable";
+    $("pulse").lastChild.textContent = "Start it from the Start menu or run.bat";
+  }
+}
+
+$("company").addEventListener("change", () => {
+  remember($("company").value);
+  Chat.companyChanged();
+  refreshStatus();
+});
+
+const VIEWS = { "/": "chat", "/chat": "chat", "/status": "status", "/data": "data", "/settings": "settings", "/setup": "settings" };
+function show(path, push) {
+  const chatMatch = path.match(/^\/chat\/(\d+)$/);
+  const view = chatMatch ? "chat" : (VIEWS[path] || "chat");
+  if (view === "chat" && !chatMatch && Chat.current()) path = "/chat/" + Chat.current();
+  App.view = view;
+  for (const v of ["chat", "status", "data", "settings"]) $("view-" + v).classList.toggle("hidden", v !== view);
+  for (const a of document.querySelectorAll("#nav a")) {
+    if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+  document.title = { chat: "Ask", status: "Sync status", data: "Data and exports", settings: Settings.wizard ? "Setup" : "Settings" }[view] + " - QB AI Insights";
+  if (push) history.pushState({}, "", path); else if (location.pathname !== path && view === "chat") history.replaceState({}, "", path);
+  if (chatMatch && Number(chatMatch[1]) !== Chat.current()) Chat.open(Number(chatMatch[1]));
+  if (view === "chat") $("q").focus();
+  if (App.status) App.listeners.forEach(fn => fn(App.status));
+}
+document.querySelectorAll("#nav a").forEach(a => a.addEventListener("click", ev => {
+  if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+  ev.preventDefault(); show(a.getAttribute("href"), true);
+}));
+window.addEventListener("popstate", () => show(location.pathname, false));
+
+/* ================= Ask (chat) ================= */
+const Chat = (() => {
+  const log = $("log"), form = $("ask-form"), input = $("q"), send = $("send");
+  const turns = [];
+  let chatId = null, historyOn = true;
+  const EXAMPLES = [
+    "What is the total all-time profit of the company?",
+    "Show revenue, expenses and profit by month.",
+    "Compare the last two months and explain what changed.",
+    "What are our expenses by vendor?",
+    "Which invoices are overdue?",
+    "Are there any possible duplicate bills?",
+    "Chart revenue and expenses by month.",
+    "Export all invoices as a spreadsheet.",
+  ];
+
+  function inline(parent, text) {
+    String(text).split("**").forEach((part, i) => {
+      if (part) parent.appendChild(i % 2 === 1 ? el("strong", null, part) : document.createTextNode(part));
+    });
+  }
+  function cell(tag, text) {
+    const c = el(tag); inline(c, text);
+    const t = String(text).replace(/\*\*/g, "").trim();
+    if (tag === "td" && NUM.test(t)) { c.className = "n" + (/^-|^\(/.test(t) || t.startsWith("$-") ? " neg" : ""); }
+    return c;
+  }
+  function renderMarkdown(text) {
+    const root = document.createDocumentFragment();
+    const lines = String(text).replace(/\r/g, "").split("\n");
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (/^\s*\|/.test(line)) {
+        const rows = [];
+        while (i < lines.length && /^\s*\|/.test(lines[i])) { rows.push(lines[i]); i++; }
+        const cells = r => r.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+        const table = el("table"); let first = true;
+        rows.forEach(r => {
+          if (/^[\s|:-]+$/.test(r) && r.includes("-")) return;
+          const tr = el("tr");
+          cells(r).forEach(c => tr.appendChild(cell(first ? "th" : "td", c)));
+          table.appendChild(tr); first = false;
+        });
+        root.appendChild(table); continue;
+      }
+      if (/^\s*([-*]|\d+\.)\s+/.test(line)) {
+        const list = el(/^\s*\d+\./.test(line) ? "ol" : "ul");
+        while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])) {
+          const li = el("li"); inline(li, lines[i].replace(/^\s*([-*]|\d+\.)\s+/, "")); list.appendChild(li); i++;
+        }
+        root.appendChild(list); continue;
+      }
+      if (/^\s*-{3,}\s*$/.test(line)) { i++; continue; }
+      const h = line.match(/^(#{1,4})\s+(.*)$/);
+      if (h) { const p = el("p"); inline(p.appendChild(el("strong")), h[2]); root.appendChild(p); i++; continue; }
+      if (line.trim()) { const p = el("p"); inline(p, line); root.appendChild(p); }
+      i++;
+    }
+    return root;
+  }
+  function tableFrom(rows) {
+    if (!Array.isArray(rows) || !rows.length || typeof rows[0] !== "object") return null;
+    const cols = Object.keys(rows[0]);
+    const table = el("table"), head = el("tr");
+    cols.forEach(c => head.appendChild(el("th", null, c)));
+    table.appendChild(head);
+    rows.forEach(r => {
+      const tr = el("tr");
+      cols.forEach(c => {
+        const v = r[c] === null || r[c] === undefined ? "" : (typeof r[c] === "object" ? JSON.stringify(r[c]) : r[c]);
+        const td = el("td", null, v);
+        if (NUM.test(String(v))) td.className = "n" + (String(v).startsWith("-") ? " neg" : "");
+        tr.appendChild(td);
+      });
+      table.appendChild(tr);
+    });
+    return table;
+  }
+  function renderCalls(calls) {
+    const details = el("details", { class: "data" });
+    details.appendChild(el("summary", null, `Data used (${calls.length} lookup${calls.length === 1 ? "" : "s"})`));
+    calls.forEach(c => {
+      const box = el("div", { class: "call" });
+      box.appendChild(el("code", null, `${c.name}(${JSON.stringify(c.args || {})})`));
+      if (c.error) box.appendChild(el("div", { class: "meta" }, "Error: " + c.error));
+      const res = c.result || {};
+      if (res.as_of_utc) box.appendChild(el("div", { class: "meta" }, "Data as of " + res.as_of_utc + " UTC"));
+      if (res.source) box.appendChild(el("div", { class: "meta" }, res.source));
+      if (res.note) box.appendChild(el("div", { class: "meta" }, res.note));
+      for (const key of ["totals", "totals_by_type"]) {
+        const t = tableFrom(res[key]); if (t) { box.appendChild(el("div", { class: "meta" }, key.replace(/_/g, " "))); box.appendChild(t); }
+      }
+      for (const key of ["totals_for_range", "totals_all_time"]) {
+        const t = res[key] && tableFrom([res[key]]); if (t) { box.appendChild(el("div", { class: "meta" }, key.replace(/_/g, " "))); box.appendChild(t); }
+      }
+      if (res.company) { const t = tableFrom([res.company]); if (t) box.appendChild(t); }
+      const rowsTable = tableFrom(res.rows || res.largest_accounts_all_time);
+      if (rowsTable) box.appendChild(rowsTable);
+      details.appendChild(box);
+    });
+    return details;
+  }
+
+  // ---- charts: drawn locally as SVG (no internet library needed) ----
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const COLORS = ["#2F7D5B", "#C2851B", "#3D5A80"];
+  function svgEl(tag, attrs, text) {
+    const n = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+    if (text !== undefined) n.textContent = String(text);
+    return n;
+  }
+  function fmt(v, format) {
+    const n = Number(v);
+    if (format === "percent") return n.toLocaleString(undefined, { maximumFractionDigits: 1 }) + "%";
+    if (format === "number") return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function short(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+  function renderChart(spec) {
+    const box = el("div", { class: "chart" });
+    box.appendChild(el("h3", null, spec.title || "Chart"));
+    const series = spec.series || [], labels = spec.labels || [];
+    const all = series.flatMap(s => s.values.map(Number));
+    const lo = Math.min(0, ...all), hi = Math.max(0, ...all) || 1;
+    const W = 700, horiz = spec.type === "horizontal_bar";
+    let H, svg;
+    if (horiz) {
+      const rowH = 22 * Math.max(1, series.length) + 8;
+      H = 20 + labels.length * rowH + 10;
+      svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img" });
+      const x0 = 210, x1 = W - 90, scale = v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
+      labels.forEach((lab, i) => {
+        const y = 14 + i * rowH;
+        svg.appendChild(svgEl("text", { x: x0 - 8, y: y + rowH / 2, "text-anchor": "end", "font-size": 12, "dominant-baseline": "middle", fill: "#1B2A24" }, short(lab, 30)));
+        series.forEach((s, k) => {
+          const v = Number(s.values[i]), a = scale(Math.min(0, v)), b = scale(Math.max(0, v)), by = y + 4 + k * 22;
+          svg.appendChild(svgEl("rect", { x: a, y: by, width: Math.max(1, b - a), height: 16, rx: 2, fill: v < 0 ? "#B3261E" : COLORS[k % 3] }));
+          svg.appendChild(svgEl("text", { x: b + 5, y: by + 12, "font-size": 11, fill: "#1B2A24" }, fmt(v, spec.format)));
+        });
+      });
+    } else {
+      H = 300;
+      svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img" });
+      const left = 70, right = W - 15, top = 15, bottom = H - 70;
+      const y = v => bottom - (v - lo) / (hi - lo) * (bottom - top);
+      for (let t = 0; t <= 4; t++) {
+        const v = lo + (hi - lo) * t / 4, yy = y(v);
+        svg.appendChild(svgEl("line", { x1: left, x2: right, y1: yy, y2: yy, stroke: "#D5DED7" }));
+        svg.appendChild(svgEl("text", { x: left - 6, y: yy + 4, "text-anchor": "end", "font-size": 11, fill: "#5C6B64" }, fmt(v, spec.format)));
+      }
+      const n = labels.length, slot = (right - left) / Math.max(1, n);
+      labels.forEach((lab, i) => {
+        const cx = left + slot * (i + .5);
+        svg.appendChild(svgEl("text", { x: cx, y: bottom + 14, "text-anchor": "end", "font-size": 11, fill: "#1B2A24", transform: `rotate(-35 ${cx} ${bottom + 14})` }, short(lab, 16)));
+      });
+      if (spec.type === "line") {
+        series.forEach((s, k) => {
+          const pts = s.values.map((v, i) => `${left + slot * (i + .5)},${y(Number(v))}`).join(" ");
+          svg.appendChild(svgEl("polyline", { points: pts, fill: "none", stroke: COLORS[k % 3], "stroke-width": 2.5 }));
+          s.values.forEach((v, i) => {
+            const c = svgEl("circle", { cx: left + slot * (i + .5), cy: y(Number(v)), r: 3.5, fill: COLORS[k % 3] });
+            c.appendChild(svgEl("title", {}, `${labels[i]}: ${fmt(v, spec.format)}`)); svg.appendChild(c);
+          });
+        });
+      } else {
+        const bw = Math.min(46, slot * .8 / Math.max(1, series.length));
+        series.forEach((s, k) => s.values.forEach((v, i) => {
+          v = Number(v);
+          const x = left + slot * (i + .5) - bw * series.length / 2 + k * bw;
+          const r = svgEl("rect", { x, y: y(Math.max(0, v)), width: bw - 2, height: Math.max(1, Math.abs(y(v) - y(0))), rx: 2, fill: v < 0 ? "#B3261E" : COLORS[k % 3] });
+          r.appendChild(svgEl("title", {}, `${labels[i]}: ${fmt(v, spec.format)}`)); svg.appendChild(r);
+        }));
+      }
+      svg.appendChild(svgEl("line", { x1: left, x2: right, y1: y(0), y2: y(0), stroke: "#5C6B64" }));
+    }
+    box.appendChild(svg);
+    if (series.length > 1) {
+      const legend = el("div", { class: "meta" });
+      series.forEach((s, k) => { const sw = el("span", null, "■ "); sw.style.color = COLORS[k % 3]; legend.appendChild(sw); legend.appendChild(document.createTextNode(s.name + "   ")); });
+      box.appendChild(legend);
+    }
+    const actions = el("div", { class: "actions" });
+    const png = el("button", { type: "button" }, "Download as image (PNG)");
+    png.addEventListener("click", () => {
+      const clone = svg.cloneNode(true);
+      clone.setAttribute("width", W * 2); clone.setAttribute("height", H * 2);
+      clone.insertBefore(svgEl("rect", { x: 0, y: 0, width: W, height: H, fill: "#fff" }), clone.firstChild);
+      const img = new Image();
+      img.onload = () => {
+        const cv = document.createElement("canvas"); cv.width = W * 2; cv.height = H * 2;
+        cv.getContext("2d").drawImage(img, 0, 0);
+        const a = document.createElement("a");
+        a.href = cv.toDataURL("image/png"); a.download = (spec.title || "chart").replace(/[^\w-]+/g, "_") + ".png"; a.click();
+      };
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+    });
+    actions.appendChild(png); box.appendChild(actions);
+    return box;
+  }
+  function renderExtras(calls) {
+    const frag = document.createDocumentFragment();
+    for (const c of calls) {
+      const res = c.result || {};
+      if (res.chart) frag.appendChild(renderChart(res.chart));
+      if (typeof res.download_url === "string" && res.download_url.startsWith("/export/")) {
+        const bar = el("div", { class: "actions" });
+        bar.appendChild(el("a", { href: App.withCompany(res.download_url) }, "Download CSV: " + (res.description || "export")));
+        frag.appendChild(bar);
+      }
+    }
+    return frag;
+  }
+  function add(role, text, extra) {
+    const wrap = el("div", { class: "msg " + role });
+    const bubble = el("div", { class: "bubble" });
+    if (role === "user") bubble.textContent = text; else bubble.appendChild(renderMarkdown(text));
+    wrap.appendChild(bubble);
+    if (extra && extra.tool_calls && extra.tool_calls.length) {
+      wrap.appendChild(renderExtras(extra.tool_calls));
+      wrap.appendChild(renderCalls(extra.tool_calls));
+    }
+    if (extra && extra.model) wrap.appendChild(el("div", { class: "meta" }, "Answered by " + extra.model));
+    log.appendChild(wrap);
+    log.scrollTop = log.scrollHeight;
+    return wrap;
+  }
+  async function ask(question) {
+    add("user", question);
+    const pending = add("assistant", "Looking at your QuickBooks data…");
+    const bubble = pending.querySelector(".bubble"), started = Date.now();
+    const timer = setInterval(() => {
+      const secs = Math.round((Date.now() - started) / 1000);
+      bubble.textContent = `Looking at your QuickBooks data… ${secs}s` +
+        (secs >= 20 ? " (the AI service is slow right now; it will try a backup model if needed)" : "");
+    }, 1000);
+    send.disabled = true;
+    try {
+      const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: question, history: turns.slice(-10), company: App.company(), chat_id: chatId }) });
+      const data = await r.json().catch(() => ({ error: "Unexpected server response." }));
+      pending.remove();
+      if (!r.ok || data.error) { add("assistant", data.error || ("Error " + r.status)).classList.add("error"); return; }
+      add("assistant", data.answer, data);
+      turns.push({ role: "user", text: question }, { role: "assistant", text: data.answer });
+      if (data.chat_id && data.chat_id !== chatId) {
+        chatId = data.chat_id;
+        setTitle(question);
+        if (App.view === "chat") history.replaceState({}, "", "/chat/" + chatId);
+      }
+      if (data.chat_id) loadList();
+    } catch (e) {
+      pending.remove();
+      add("assistant", "Could not reach the app. Start it from the Start menu (or run.bat).").classList.add("error");
+    } finally {
+      clearInterval(timer); send.disabled = false; input.focus();
+    }
+  }
+  form.addEventListener("submit", ev => {
+    ev.preventDefault();
+    const q = input.value.trim();
+    if (!q || send.disabled) return;
+    input.value = ""; ask(q);
+  });
+  input.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); form.requestSubmit(); } });
+  EXAMPLES.forEach(q => {
+    const b = el("button", { type: "button" }, q);
+    b.addEventListener("click", () => { if (!send.disabled) ask(q); });
+    $("examples").appendChild(b);
+  });
+  App.onStatus(s => {
+    const w = $("warn");
+    w.replaceChildren();
+    if (!s.ai.configured) {
+      w.appendChild(document.createTextNode(s.ai.message + " "));
+      const a = el("a", { href: "/settings" }, "Open Settings");
+      a.addEventListener("click", ev => { ev.preventDefault(); show("/settings", true); });
+      w.appendChild(a);
+    }
+  });
+  // ---- saved conversations ----
+  function setTitle(t) {
+    $("chat-title").textContent = t || "New chat";
+    $("btn-delete-chat").classList.toggle("hidden", !chatId);
+    for (const a of document.querySelectorAll("#chat-list a")) {
+      if (Number(a.dataset.id) === chatId) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+    }
+  }
+  function reset() {
+    chatId = null; turns.length = 0;
+    for (const m of [...log.querySelectorAll(".msg")]) if (m.id !== "intro") m.remove();
+    setTitle(null);
+  }
+  async function loadList() {
+    try {
+      const data = await (await fetch(App.withCompany("/api/chats"))).json();
+      historyOn = data.enabled;
+      $("chats").classList.toggle("hidden", !data.enabled);
+      const list = $("chat-list");
+      if (!data.chats.length) { list.replaceChildren(el("li", { class: "empty" }, "Your questions will be listed here.")); return; }
+      list.replaceChildren(...data.chats.map(c => {
+        const a = el("a", { href: "/chat/" + c.id, "data-id": c.id, title: `${c.title} (${ago(c.updated_at)})` }, c.title);
+        a.addEventListener("click", ev => { if (ev.ctrlKey || ev.metaKey) return; ev.preventDefault(); show("/chat/" + c.id, true); });
+        const li = el("li"); li.appendChild(a); return li;
+      }));
+      setTitle($("chat-title").textContent === "New chat" ? null : $("chat-title").textContent);
+    } catch (e) { /* app restarting */ }
+  }
+  async function open(id) {
+    reset();
+    const r = await fetch("/api/chats/" + id);
+    if (!r.ok) { add("notice", "That conversation was deleted. Ask a new question to start again."); history.replaceState({}, "", "/chat"); return; }
+    const c = await r.json();
+    chatId = c.id;
+    const sel = $("company");
+    if (c.company_file && sel.value !== c.company_file && [...sel.options].some(o => o.value === c.company_file)) {
+      sel.value = c.company_file; remember(c.company_file); refreshStatus(); loadList();
+    }
+    c.messages.forEach(m => {
+      if (m.role === "user") add("user", m.text); else add("assistant", m.text, m.extra || null);
+      turns.push({ role: m.role, text: m.text });
+    });
+    setTitle(c.title);
+    log.scrollTop = log.scrollHeight;
+  }
+  async function remove() {
+    if (!chatId || !confirm("Delete this chat? This can't be undone.")) return;
+    try { await post(`/api/chats/${chatId}/delete`); } catch (e) { add("assistant", e.message).classList.add("error"); return; }
+    reset(); loadList(); history.replaceState({}, "", "/chat");
+  }
+  function startNew() { reset(); show("/chat", true); }
+  $("btn-new-chat").addEventListener("click", startNew);
+  $("btn-new-chat-2").addEventListener("click", startNew);
+  $("btn-delete-chat").addEventListener("click", remove);
+  return {
+    current: () => chatId,
+    open, loadList, reset,
+    companyChanged() {
+      reset(); loadList();
+      if (App.view === "chat") history.replaceState({}, "", "/chat");
+    },
+  };
+})();
+
+/* ================= Sync status ================= */
+(() => {
+  function cells(tr, values) {
+    values.forEach(([v, cls]) => tr.appendChild(el("td", cls ? { class: cls } : null, v === null || v === undefined ? "" : v)));
+    return tr;
+  }
+  function empty(tbody, cols, text) { tbody.replaceChildren(cells(el("tr"), [[text, "muted"]])); tbody.firstChild.firstChild.colSpan = cols; }
+  App.onStatus(s => {
+    if (App.view !== "status") return;
+    const c = (s.companies || []).find(x => x.company_file === s.selected_company);
+    $("st-lede").textContent = `Last successful sync ${ago(s.last_successful_sync)}` +
+      (s.last_successful_sync ? ` (${s.last_successful_sync} UTC)` : "") + `. Version ${s.app_version}. This page updates by itself.`;
+    const facts = $("st-company");
+    facts.replaceChildren();
+    if (c) {
+      [["Company name", c.company_name], ["Company file", c.company_file], ["City / province", `${c.city || ""} ${c.province || ""}`.trim()],
+       ["QuickBooks", c.product_name], ["Version / country", `${c.major_version}.${c.minor_version} / ${c.host_country}`],
+       ["Sample company", c.is_sample_company]].forEach(([k, v]) => {
+        const d = el("div"); d.append(el("dt", null, k), el("dd", null, v ?? "")); facts.appendChild(d);
+      });
+    } else {
+      facts.appendChild(el("p", { class: "muted" }, "No data from QuickBooks yet. In the Web Connector, tick this app and click Update Selected. Settings has the steps."));
+    }
+    const probs = s.latest_run_problems || [];
+    $("st-problems").classList.toggle("hidden", !probs.length);
+    $("st-problem-list").replaceChildren(...probs.map(p => { const li = el("li"); li.append(el("b", null, p.task + ": "), document.createTextNode(p.message)); return li; }));
+    const lists = s.lists || [];
+    if (lists.length) $("st-lists").replaceChildren(...lists.map(x => cells(el("tr"), [
+      [(x.entity === "other_lists" ? "Employees, classes, other names" : x.entity.replace(/_/g, " ").replace(/^./, m => m.toUpperCase()))], [x.records, "n"], [x.last_synced_at || "never"],
+      [x.last_mode], [x.records_last_run, "n"]])));
+    else empty($("st-lists"), 5, "Not synced yet.");
+    const tx = s.transactions || [];
+    if (tx.length) $("st-txns").replaceChildren(...tx.map(x => cells(el("tr"), [
+      [x.txn_type], [x.records, "n"], [x.first_date], [x.last_date], [x.last_mode], [x.records_last_run, "n"]])));
+    else empty($("st-txns"), 6, "No transactions synced yet.");
+    const pl = s.pl_months || [], reps = [...new Set((s.reports || []).map(r => r.report_key.replace(/_/g, " ")))].sort();
+    const lg = s.ledger;
+    $("st-pl").textContent = (lg && lg.months ? `General Ledger: ${lg.lines.toLocaleString()} posting lines, ${lg.months} months (${lg.first} to ${lg.last}). ` : "General Ledger not read yet. ") +
+      (pl.length ? `Profit and Loss stored for ${pl.length} months, ${pl[0]} to ${pl[pl.length - 1]}. ` : "No Profit and Loss months stored yet. ") +
+      (reps.length ? `QuickBooks reports stored: ${reps.join(", ")}.` : "") +
+      ((s.not_available || []).length ? ` Not available in this QuickBooks edition (skipped): ${s.not_available.map(k => k.split(":")[1] + (k.startsWith("deltype:") ? " (deletion check only; the records still sync)" : "")).join(", ")}.` : "");
+    const runs = s.recent_runs || [];
+    if (runs.length) $("st-runs").replaceChildren(...runs.map(r => {
+      const tr = cells(el("tr", { class: r.status }), [[r.id, "n"], [r.started_at], [r.status, "st"],
+        [`${r.responses_ok ?? 0} / ${r.requests_sent ?? 0}`, "n"], [r.error_message]]);
+      return tr;
+    }));
+    else empty($("st-runs"), 5, "No Web Connector sessions yet.");
+  });
+  $("btn-full").addEventListener("click", async () => {
+    try { await post("/api/sync/full-next"); $("full-msg").textContent = "Done. The next sync re-reads every list and transaction."; $("full-msg").className = "small ok"; }
+    catch (e) { $("full-msg").textContent = e.message; $("full-msg").className = "small bad"; }
+  });
+})();
+
+/* ================= Data and exports ================= */
+(() => {
+  let filled = "";
+  App.onStatus(s => {
+    if (App.view !== "data") return;
+    const sig = JSON.stringify([s.selected_company, s.datasets, (s.transactions || []).map(t => t.txn_type), (s.reports || []).length]);
+    if (sig === filled) return;
+    filled = sig;
+    const set = $("dx-set"), keep = set.value;
+    set.replaceChildren(...(s.datasets || []).map(d => el("option", { value: d.key }, d.label)));
+    if (keep) set.value = keep;
+    $("dx-type").replaceChildren(el("option", { value: "" }, "All transaction types"),
+      ...(s.transactions || []).map(t => el("option", { value: t.txn_type }, t.txn_type)));
+    update();
+    const box = $("dx-reports");
+    const reports = s.reports || [];
+    if (!reports.length) { box.replaceChildren(el("p", { class: "muted small" }, "No QuickBooks reports stored yet. Run a sync first.")); return; }
+    const groups = {};
+    reports.forEach(r => (groups[r.report_key] = groups[r.report_key] || []).push(r.period));
+    const table = el("table");
+    table.appendChild(cells2(["Report", "Periods"], "th"));
+    Object.keys(groups).sort().forEach(k => {
+      const tr = el("tr");
+      tr.appendChild(el("td", null, k.replace(/_/g, " ").replace(/^./, m => m.toUpperCase())));
+      const td = el("td"), list = el("div", { class: "dl-list" });
+      groups[k].forEach(p => list.appendChild(el("a", { href: App.withCompany(`/export/report/${encodeURIComponent(k)}/${encodeURIComponent(p)}.csv`) },
+        { as_of: "Latest", all: "All time" }[p] || p)));
+      td.appendChild(list); tr.appendChild(td); table.appendChild(tr);
+    });
+    box.replaceChildren(table);
+  });
+  function cells2(vals, tag) { const tr = el("tr"); vals.forEach(v => tr.appendChild(el(tag, null, v))); return tr; }
+  function current() { return ((App.status && App.status.datasets) || []).find(d => d.key === $("dx-set").value); }
+  function update() {
+    const d = current();
+    $("dx-dates").classList.toggle("hidden", !(d && d.dated));
+    $("dx-type").classList.toggle("hidden", !(d && d.typed));
+    $("dx-desc").textContent = d ? d.description : "";
+  }
+  $("dx-set").addEventListener("change", update);
+  $("dx-go").addEventListener("click", () => {
+    const d = current(); if (!d) return;
+    const q = new URLSearchParams();
+    if (d.dated) {
+      if ($("dx-from").value) q.set("from", $("dx-from").value);
+      if ($("dx-to").value) q.set("to", $("dx-to").value);
+      if (d.typed && $("dx-type").value) q.set("type", $("dx-type").value);
+    }
+    const qs = q.toString();
+    location.href = App.withCompany(`/export/${encodeURIComponent(d.key)}.csv` + (qs ? "?" + qs : ""));
+  });
+})();
+
+/* ================= Settings and first-run setup ================= */
+const Settings = (() => {
+  const wizard = location.pathname.startsWith("/setup");
+  let S = null, step = 1, models = [];
+  const tests = {};
+
+  let chosen = null;  // provider shown in the form
+  function P() { return S.ai.providers.find(p => p.id === (chosen || S.ai.provider)) || S.ai.providers[0]; }
+  function render() {
+    const qb = S.quickbooks;
+    chosen = chosen || S.ai.provider;
+    $("provider").replaceChildren(...S.ai.providers.map(p => {
+      const o = el("option", { value: p.id }, p.name + (p.id === S.ai.provider && p.key_set ? " (in use)" : ""));
+      o.disabled = !p.available; o.selected = p.id === chosen; return o;
+    }));
+    const ai = P();
+    $("key-link").textContent = ai.key_place; $("key-link").href = ai.key_url;
+    $("privacy").textContent = ai.privacy;
+    $("fast-label").textContent = ai.fast_label;
+    $("key-state").textContent = ai.key_set
+      ? `A key is saved (ending ${ai.key_hint}). Leave the box empty to keep it, or paste a new one to replace it. Main model: ${ai.model}` +
+        (ai.fallbacks.length ? `; backups: ${ai.fallbacks.join(", ")}.` : ".")
+      : "No key saved yet.";
+    $("key").placeholder = ai.key_set ? `Saved key ${ai.key_hint} (leave empty to keep it)` : `Paste your ${ai.name} API key`;
+    $("btn-remove-key").classList.toggle("hidden", !ai.key_set || wizard);
+    $("btn-save-ai").textContent = ai.id === S.ai.provider ? "Save AI settings" : `Save and use ${ai.name}`;
+    $("qb-user").textContent = qb.username;
+    $("sync-every").replaceChildren(...qb.sync_choices.map(m => {
+      const o = el("option", { value: m }, m ? `Every ${m} minutes` : "Off (sync when I click Update Selected)");
+      o.selected = m === qb.sync_every_minutes; return o;
+    }));
+    $("raw-xml").checked = qb.save_raw_xml;
+    $("when-closed").checked = qb.sync_when_closed;
+    $("chat-history").checked = S.chat_history;
+    const logins = qb.logins || [];
+    $("logins").classList.toggle("hidden", !logins.length);
+    $("shared-note").classList.toggle("hidden", !(qb.sync_when_closed && logins.some(l => l.shared)));
+    $("logins").tBodies[0].replaceChildren(...logins.map(l => {
+      const tr = el("tr");
+      tr.append(el("td", l.shared ? { class: "warn" } : null, l.username + (l.shared ? " (shared)" : "")),
+                el("td", null, l.company_file), el("td", null, l.last_seen));
+      return tr;
+    }));
+    $("where-env").textContent = S.settings_file;
+    $("where-data").textContent = S.data_folder;
+  }
+  function showStep() {
+    for (const c of document.querySelectorAll("#view-settings .panel")) c.classList.toggle("hidden", Number(c.dataset.step || 0) !== step);
+    for (const b of document.querySelectorAll("#steps span")) { const n = Number(b.dataset.step); b.className = n === step ? "on" : (n < step ? "done" : ""); }
+    $("btn-back").disabled = step === 1;
+    $("btn-next").classList.toggle("hidden", step === 3);
+  }
+
+  function modelRows() {
+    const flashOnly = $("flash-only").checked;
+    const ai = P();
+    const main = (document.querySelector("input[name=main]:checked") || {}).value || ai.model;
+    const backups = new Set([...document.querySelectorAll("input.backup:checked")].map(i => i.value));
+    if (!document.querySelector("input.backup")) ai.fallbacks.forEach(m => backups.add(m));
+    const names = models.filter(m => !flashOnly || ai.fast_words.some(w => m.includes(w)) || m === main || backups.has(m));
+    $("model-rows").replaceChildren(...names.map(m => {
+      const tr = el("tr");
+      const r = el("input", { type: "radio", name: "main", value: m, "aria-label": "Main model " + m }); r.checked = m === main;
+      const b = el("input", { type: "checkbox", class: "backup", value: m, "aria-label": "Backup model " + m }); b.checked = backups.has(m) && m !== main;
+      r.addEventListener("change", () => { if (r.checked) b.checked = false; });
+      const t = tests[m], status = el("span", null, t ? (t.pending ? "Testing…" : t.message) : "");
+      if (t) status.className = t.pending ? "muted" : (t.ok ? "ok" : "bad");
+      const btn = el("button", { type: "button" }, "Test"); btn.addEventListener("click", () => testModel(m));
+      const td = (child, cls) => { const x = el("td", cls ? { class: cls } : null); if (child instanceof Node) x.appendChild(child); else x.textContent = child; return x; };
+      tr.append(td(r, "c"), td(b, "c"), td(m), td(status), td(btn));
+      return tr;
+    }));
+  }
+  async function listModels() {
+    say("ai-msg", "Checking the key with Google…", "muted");
+    $("btn-models").disabled = true;
+    try {
+      const ai = P();
+      models = (await post("/api/settings/ai/models", { provider: ai.id, api_key: $("key").value.trim() })).models;
+      [ai.model, ...ai.fallbacks].forEach(m => { if (m && ai.key_set && !models.includes(m)) models.push(m); });
+      $("models").classList.remove("hidden"); modelRows();
+      say("ai-msg", `Key accepted. ${models.length} chat models available.`, "ok");
+    } catch (e) { say("ai-msg", e.message, "bad"); }
+    finally { $("btn-models").disabled = false; }
+  }
+  async function testModel(m) {
+    tests[m] = { pending: true }; modelRows();
+    try { tests[m] = await post("/api/settings/ai/test", { provider: P().id, api_key: $("key").value.trim(), model: m }); }
+    catch (e) { tests[m] = { ok: false, message: e.message }; }
+    modelRows();
+  }
+  async function saveAI() {
+    const ai = P();
+    const mainEl = document.querySelector("input[name=main]:checked");
+    const model = mainEl ? mainEl.value : (ai.key_set ? ai.model : "");
+    const fallbacks = document.querySelector("input.backup")
+      ? [...document.querySelectorAll("input.backup:checked")].map(i => i.value).filter(m => m !== model) : ai.fallbacks;
+    if (!model) { say("ai-msg", "Click Check key and list models, then choose a main model.", "bad"); return false; }
+    try {
+      S = (await post("/api/settings/ai", { provider: ai.id, api_key: $("key").value.trim(), model, fallbacks })).settings;
+      $("key").value = ""; render();
+      say("ai-msg", `Saved. ${P().name} is now used, main model ${S.ai.model}` + (S.ai.fallbacks.length ? `, backups ${S.ai.fallbacks.join(", ")}` : "") + ". Used from the next question.", "ok");
+      refreshStatus();
+      return true;
+    } catch (e) { say("ai-msg", e.message, "bad"); return false; }
+  }
+  function download(url) { const a = el("a", { href: url, download: "" }); document.body.appendChild(a); a.click(); a.remove(); }
+
+  App.onStatus(s => {
+    if (App.view !== "settings") return;
+    const latest = (s.recent_runs || [])[0], box = $("live");
+    if (latest && latest.status === "running") {
+      box.textContent = `Connected. Syncing now (${latest.responses_ok || 0} of ${latest.requests_sent || "?"} steps)…`; box.className = "warn";
+    } else if (latest && ["success", "partial"].includes(latest.status)) {
+      const names = (s.companies || []).map(c => c.company_name).join(", ");
+      box.textContent = `Connected. Last sync ${latest.status === "partial" ? "finished with some skipped parts" : "finished"} ${ago(s.last_successful_sync)}` + (names ? ` for ${names}.` : ".");
+      box.className = latest.status === "success" ? "ok" : "warn";
+    } else if (latest) {
+      box.textContent = `The Web Connector reached the app, but the last session ended with "${latest.status}": ${latest.error_message || "see Sync status"}.`; box.className = "bad";
+    } else {
+      box.textContent = "Waiting for the Web Connector. This updates by itself after you click Update Selected."; box.className = "muted";
+    }
+  });
+
+  $("btn-models").addEventListener("click", listModels);
+  $("provider").addEventListener("change", () => {
+    chosen = $("provider").value; models = []; for (const k in tests) delete tests[k];
+    $("models").classList.add("hidden"); $("model-rows").replaceChildren(); $("key").value = "";
+    render(); say("ai-msg", P().id === S.ai.provider ? "" : `Paste a ${P().name} key (or use the saved one), choose models and save to switch.`, "muted");
+  });
+  $("flash-only").addEventListener("change", modelRows);
+  $("btn-test-all").addEventListener("click", async () => {
+    $("btn-test-all").disabled = true;
+    for (const m of [...document.querySelectorAll("input[name=main]")].map(i => i.value)) await testModel(m);
+    $("btn-test-all").disabled = false;
+  });
+  $("btn-save-ai").addEventListener("click", saveAI);
+  $("key").addEventListener("keydown", e => { if (e.key === "Enter") listModels(); });
+  $("btn-remove-key").addEventListener("click", async () => {
+    if (!confirm("Remove the saved API key? Questions stop working until you add one again.")) return;
+    try { S = (await post("/api/settings/ai/remove-key", { provider: P().id })).settings; render(); say("ai-msg", "Key removed.", "ok"); refreshStatus(); }
+    catch (e) { say("ai-msg", e.message, "bad"); }
+  });
+  $("btn-qwc").addEventListener("click", () => download("/download/qwc"));
+  $("btn-other-qwc").addEventListener("click", () => {
+    const n = $("other-name").value.trim();
+    if (!n) { $("other-name").focus(); return; }
+    download("/download/qwc?name=" + encodeURIComponent(n));
+  });
+  $("btn-show-pass").addEventListener("click", async () => {
+    const span = $("qb-pass");
+    if ($("btn-show-pass").textContent === "Hide") { span.textContent = "••••••••••"; $("btn-show-pass").textContent = "Show"; return; }
+    try { span.textContent = (await post("/api/settings/qbwc-password")).password; $("btn-show-pass").textContent = "Hide"; }
+    catch (e) { span.textContent = e.message; }
+  });
+  $("btn-copy-pass").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText((await post("/api/settings/qbwc-password")).password);
+          $("btn-copy-pass").textContent = "Copied"; setTimeout(() => { $("btn-copy-pass").textContent = "Copy"; }, 1500); }
+    catch (e) { $("btn-copy-pass").textContent = "Copy failed, use Show"; }
+  });
+  $("sync-every").addEventListener("change", async () => {
+    try { S = (await post("/api/settings/sync", { sync_every_minutes: Number($("sync-every").value) })).settings; render();
+          say("sync-msg", "Saved. It goes into the .qwc file you download next.", "ok"); }
+    catch (e) { say("sync-msg", e.message, "bad"); }
+  });
+  $("when-closed").addEventListener("change", async () => {
+    try { S = (await post("/api/settings/sync", { sync_when_closed: $("when-closed").checked })).settings; render();
+          say("closed-msg", S.quickbooks.sync_when_closed ? "On. Applies from the next sync." : "Off. QuickBooks must have the file open to sync.", "ok"); }
+    catch (e) { say("closed-msg", e.message, "bad"); }
+  });
+  $("chat-history").addEventListener("change", async () => {
+    try { S = (await post("/api/settings/sync", { chat_history: $("chat-history").checked })).settings; render();
+          say("hist-msg", S.chat_history ? "On. New questions are saved." : "Off. New questions are not saved; existing chats stay until you delete them.", "ok");
+          Chat.loadList(); }
+    catch (e) { say("hist-msg", e.message, "bad"); }
+  });
+  $("btn-clear-history").addEventListener("click", async () => {
+    if (!confirm("Delete every saved chat for all companies? This can't be undone.")) return;
+    try { const r = await post("/api/chats/delete-all"); say("hist-msg", `Deleted ${r.deleted} chat${r.deleted === 1 ? "" : "s"}.`, "ok"); Chat.reset(); Chat.loadList(); }
+    catch (e) { say("hist-msg", e.message, "bad"); }
+  });
+  $("raw-xml").addEventListener("change", async () => {
+    try { S = (await post("/api/settings/sync", { save_raw_xml: $("raw-xml").checked })).settings; render(); say("raw-msg", "Saved.", "ok"); }
+    catch (e) { say("raw-msg", e.message, "bad"); }
+  });
+  $("btn-stop").addEventListener("click", async () => {
+    if (!confirm("Stop QB AI Insights? The Web Connector cannot sync until you start it again.")) return;
+    try { await post("/api/shutdown"); say("stop-msg", "Stopped. You can close this tab.", "ok"); }
+    catch (e) { say("stop-msg", e.message, "bad"); }
+  });
+  $("btn-back").addEventListener("click", () => { step = Math.max(1, step - 1); showStep(); });
+  $("btn-next").addEventListener("click", async () => {
+    if (step === 1) {
+      if ($("key").value.trim() || document.querySelector("input[name=main]")) { if (!(await saveAI())) return; }
+      else if (!S.ai.key_set) { say("ai-msg", "Paste your API key and choose a model first.", "bad"); return; }
+    }
+    step = Math.min(3, step + 1); showStep(); $("main").scrollTo(0, 0);
+  });
+  $("btn-finish").addEventListener("click", async () => {
+    if (!S.ai.key_set) { say("finish-msg", "Save an AI key first (step 1).", "bad"); return; }
+    try { await post("/api/setup/complete"); location.href = "/chat"; }
+    catch (e) { say("finish-msg", e.message, "bad"); }
+  });
+
+  async function init() {
+    S = await (await fetch("/api/settings")).json();
+    render();
+    if (wizard) {
+      $("set-title").textContent = "Set up QB AI Insights";
+      $("set-intro").textContent = "Two short steps: choose the AI model with your API key, then connect QuickBooks through the Web Connector. Nothing here changes QuickBooks; this app only reads.";
+      $("steps").classList.remove("hidden");
+      $("wizard-nav").classList.remove("hidden");
+      if (!S.setup_done) $("nav").classList.add("hidden");
+      showStep();
+    } else {
+      $("card-data").classList.remove("hidden");
+      $("card-stop").classList.toggle("hidden", !S.can_stop);
+    }
+  }
+  return { wizard, init };
+})();
+
+Settings.init().then(() => {
+  if (!Settings.wizard) Chat.loadList(); else $("chats").classList.add("hidden");
+  show(location.pathname, false);
+  refreshStatus();
+  setInterval(refreshStatus, 5000);
+});
+</script>
+</body>
+</html>

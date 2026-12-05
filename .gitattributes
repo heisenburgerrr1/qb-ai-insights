@@ -1,0 +1,9 @@
+# Keep Windows line endings for batch files (cmd.exe needs CRLF), LF for everything else.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.iss text eol=crlf
+*.png binary
+*.ico binary
+*.pdf binary
+*.zip binary

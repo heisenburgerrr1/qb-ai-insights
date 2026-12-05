@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QB AI Insights - setup</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --ink:#1f2328; --muted:#6a737d; --line:#e3e6ea; --accent:#0b57d0; --bg:#f6f7f9; --bad:#b00020; --good:#137333; --warn:#b26a00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI", system-ui, sans-serif; color:var(--ink); background:var(--bg); line-height:1.45; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:.8rem 1.5rem; display:flex; gap:1.5rem; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:1.1rem; margin:0; }
+  header nav a { color:var(--accent); text-decoration:none; font-weight:600; margin-right:1rem; }
+  main { max-width:860px; margin:0 auto; padding:1.2rem 1.2rem 4rem; }
+  .steps { display:flex; gap:.5rem; margin:.4rem 0 1rem; flex-wrap:wrap; }
+  .steps span { padding:.25rem .8rem; border-radius:999px; background:#e9ecf1; color:var(--muted); font-size:.85rem; font-weight:600; }
+  .steps span.on { background:var(--accent); color:#fff; }
+  .steps span.done { background:#d7eedd; color:var(--good); }
+  section.card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:1rem 1.2rem; margin:0 0 1rem; }
+  section.card h2 { font-size:1.05rem; margin:0 0 .5rem; }
+  label { font-weight:600; font-size:.9rem; display:block; margin:.7rem 0 .25rem; }
+  input[type=text], input[type=password], select { font:inherit; padding:.45rem .55rem; border:1px solid #c9ced6; border-radius:6px; width:100%; max-width:520px; }
+  .row { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; }
+  button { font:inherit; font-size:.9rem; padding:.4rem .9rem; border-radius:6px; border:1px solid var(--line); background:#fff; color:var(--accent); cursor:pointer; font-weight:600; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.danger { color:var(--bad); }
+  button:disabled { opacity:.5; cursor:default; }
+  .muted, .hint { color:var(--muted); font-size:.86rem; }
+  .ok { color:var(--good); font-weight:600; } .bad { color:var(--bad); font-weight:600; } .warn { color:var(--warn); font-weight:600; }
+  .note { background:#fff8e6; border:1px solid #f3dfa8; border-radius:8px; padding:.55rem .8rem; font-size:.86rem; margin:.6rem 0; }
+  table { border-collapse:collapse; width:100%; margin:.6rem 0; font-size:.9rem; }
+  th, td { text-align:left; padding:.35rem .5rem; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--muted); font-weight:600; font-size:.82rem; }
+  td.c { text-align:center; width:4.5rem; }
+  ol.check li { margin:.35rem 0; }
+  code, .mono { font-family:Consolas, monospace; font-size:.88rem; background:#f0f2f5; padding:.05rem .3rem; border-radius:4px; }
+  #live { padding:.6rem .8rem; border-radius:8px; background:#f0f2f5; margin-top:.6rem; font-size:.92rem; }
+  .hidden { display:none !important; }
+  .msg { margin-left:.6rem; font-size:.88rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>QB AI Insights</h1>
+  <nav id="nav"><a href="/">Sync status</a><a href="/chat">AI chat</a><a href="/settings">Settings</a></nav>
+</header>
+<main>
+  <h2 id="title" style="font-size:1.3rem;margin:.3rem 0">Settings</h2>
+  <p id="intro" class="muted"></p>
+  <div id="steps" class="steps hidden"><span data-step="1">1 · AI model</span><span data-step="2">2 · Connect QuickBooks</span><span data-step="3">3 · Finish</span></div>
+
+  <!-- AI -->
+  <section class="card" id="card-ai" data-step="1">
+    <h2>AI model and API key</h2>
+    <p class="muted">The AI only explains numbers that this app calculates from your synced QuickBooks data. It never sees the whole company file, and it cannot change anything in QuickBooks.</p>
+    <label for="provider">AI provider</label>
+    <select id="provider"></select>
+    <label for="key">API key</label>
+    <div class="row">
+      <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Google Gemini API key">
+      <button id="btn-models" type="button">Check key &amp; list models</button>
+    </div>
+    <p class="hint" id="key-state"></p>
+    <p class="hint">No key yet? Create one at <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio → Get API key</a>, then paste it above. The key is saved only in the settings file on this computer and is never shown again.</p>
+    <div class="note"><b>Privacy:</b> with a free (no billing) Google key, Google may use what is sent to improve its products. That is fine for the sample company. For real client data, use a key from a Google Cloud project with billing turned on.</div>
+
+    <div id="models" class="hidden">
+      <div class="row" style="justify-content:space-between;margin-top:.6rem">
+        <label style="margin:0;font-weight:400"><input type="checkbox" id="flash-only" checked> Show only Flash models (fast and low-cost, recommended)</label>
+        <button id="btn-test-all" type="button">Test all shown</button>
+      </div>
+      <table>
+        <thead><tr><th class="c">Main</th><th class="c">Backup</th><th>Model</th><th>Test</th><th></th></tr></thead>
+        <tbody id="model-rows"></tbody>
+      </table>
+      <p class="hint">Pick one <b>main</b> model and up to 4 <b>backups</b>. When the main model is busy, the app tries the backups in order. Test first: models that fail now are often busy, not broken.</p>
+    </div>
+    <div class="row" style="margin-top:.8rem">
+      <button id="btn-save-ai" class="primary" type="button">Save AI settings</button>
+      <button id="btn-remove-key" class="danger hidden" type="button">Remove saved key</button>
+      <span id="ai-msg" class="msg"></span>
+    </div>
+  </section>
+
+  <!-- QuickBooks -->
+  <section class="card" id="card-qb" data-step="2">
+    <h2>Connect QuickBooks (Web Connector)</h2>
+    <label for="sync-every" style="margin-top:0">Automatic sync (choose this before downloading the .qwc file)</label>
+    <div class="row">
+      <select id="sync-every" style="max-width:340px"></select><span id="sync-msg" class="msg"></span>
+    </div>
+    <p class="hint">Runs only while the Web Connector is running and QuickBooks has the company file open. Already added the app before? In the Web Connector tick <b>Auto-Run</b> and type the minutes in <b>Every-Min</b> instead.</p>
+    <ol class="check">
+      <li>Open <b>QuickBooks</b> and the company file you want to read. The first time, log in as <b>Admin</b> in single-user mode.</li>
+      <li><button id="btn-qwc" type="button">Download the Web Connector file (.qwc)</button></li>
+      <li>Open <b>Web Connector</b> from the Windows Start menu (in QuickBooks: <i>File → Update Web Services</i>). Click <b>Add an Application</b>, pick the downloaded <code>.qwc</code> file and click <b>OK</b>.</li>
+      <li>QuickBooks asks for permission. Choose <b>“Yes, whenever this QuickBooks company file is open”</b> and click <b>Continue → Done</b>.</li>
+      <li>In the Web Connector, click the <b>Password</b> box on the new row, type the password below, press <b>Enter</b> and click <b>Yes</b> to save it.</li>
+      <li>Tick the box on the left of the row and click <b>Update Selected</b>.</li>
+    </ol>
+    <table style="max-width:560px">
+      <tr><th>Web Connector username</th><td><span id="qb-user" class="mono"></span></td></tr>
+      <tr><th>Web Connector password</th><td><span id="qb-pass" class="mono">••••••••••</span>
+        <button id="btn-show-pass" type="button">Show</button> <button id="btn-copy-pass" type="button">Copy</button></td></tr>
+    </table>
+    <div id="live">Checking connection…</div>
+
+    <details style="margin-top:.8rem"><summary><b>Add another company file</b></summary>
+      <p class="hint">Each company file needs its own entry in the Web Connector. Open that company file in QuickBooks first, then add this file in the Web Connector and use the same password. The chat and status pages let you choose which company to look at.</p>
+      <div class="row"><input id="other-name" type="text" maxlength="40" placeholder="Short name, e.g. Client B" style="max-width:260px">
+        <button id="btn-other-qwc" type="button">Download .qwc for it</button></div>
+    </details>
+  </section>
+
+  <!-- Data and privacy (settings page only) -->
+  <section class="card hidden" id="card-data">
+    <h2>Data and privacy</h2>
+    <label style="font-weight:400"><input type="checkbox" id="raw-xml"> Keep raw QuickBooks responses for troubleshooting</label>
+    <p class="hint">Useful while testing with the sample company. Turn this off for real client data so fewer copies of it are stored. <span id="raw-msg" class="msg"></span></p>
+    <p class="hint">Settings file: <code id="where-env"></code><br>Synced data: <code id="where-data"></code><br>Both stay on this computer. Keep them private.</p>
+  </section>
+
+  <section class="card hidden" id="card-stop">
+    <h2>Stop the app</h2>
+    <p class="hint">Stops the background service. Start it again from the Start menu (QB AI Insights).</p>
+    <button id="btn-stop" class="danger" type="button">Stop QB AI Insights</button> <span id="stop-msg" class="msg"></span>
+  </section>
+
+  <!-- Finish (wizard only) -->
+  <section class="card hidden" id="card-finish" data-step="3">
+    <h2>Finish</h2>
+    <p>You can change everything later on the Settings page.</p>
+    <button id="btn-finish" class="primary" type="button">Finish and open the AI chat</button> <span id="finish-msg" class="msg"></span>
+  </section>
+
+  <div class="row hidden" id="wizard-nav" style="justify-content:space-between">
+    <button id="btn-back" type="button">← Back</button>
+    <button id="btn-next" class="primary" type="button">Next →</button>
+  </div>
+</main>
+<script>
+"use strict";
+const WIZARD = location.pathname.startsWith("/setup");
+const $ = id => document.getElementById(id);
+let S = null;            // settings from the server
+let step = 1;
+let models = [];         // names from Google
+const tests = {};        // model -> {ok, message}
+const pageOpened = new Date().toISOString();
+
+function say(id, text, cls) { const e = $(id); e.textContent = text || ""; e.className = "msg " + (cls || ""); }
+
+async function call(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+                               body: JSON.stringify(body || {}) });
+  const data = await r.json().catch(() => ({ error: "Unexpected response (" + r.status + ")" }));
+  if (!r.ok || data.error) throw new Error(data.error || ("Error " + r.status));
+  return data;
+}
+
+function render() {
+  const ai = S.ai, qb = S.quickbooks;
+  $("provider").replaceChildren(...ai.providers.map(p => {
+    const o = document.createElement("option");
+    o.value = p.id; o.textContent = p.name; o.disabled = !p.available; o.selected = p.id === ai.provider;
+    return o;
+  }));
+  $("key-state").textContent = ai.key_set
+    ? `A key is saved (ending ${ai.key_hint}). Leave the box empty to keep it, or paste a new one to replace it. Current main model: ${ai.model}` +
+      (ai.fallbacks.length ? `; backups: ${ai.fallbacks.join(", ")}.` : ".")
+    : "No key saved yet.";
+  $("key").placeholder = ai.key_set ? "Saved key " + ai.key_hint + " (leave empty to keep it)" : "Paste your Google Gemini API key";
+  $("btn-remove-key").classList.toggle("hidden", !ai.key_set || WIZARD);
+  $("qb-user").textContent = qb.username;
+  $("sync-every").replaceChildren(...qb.sync_choices.map(m => {
+    const o = document.createElement("option");
+    o.value = m; o.textContent = m ? `Every ${m} minutes` : "Off (sync when I click Update Selected)";
+    o.selected = m === qb.sync_every_minutes; return o;
+  }));
+  $("raw-xml").checked = qb.save_raw_xml;
+  $("where-env").textContent = S.settings_file;
+  $("where-data").textContent = S.data_folder;
+}
+
+function showStep() {
+  for (const c of document.querySelectorAll("section.card")) {
+    const s = Number(c.dataset.step || 0);
+    c.classList.toggle("hidden", !(s === step));
+  }
+  for (const b of document.querySelectorAll("#steps span")) {
+    const s = Number(b.dataset.step);
+    b.className = s === step ? "on" : (s < step ? "done" : "");
+  }
+  $("btn-back").disabled = step === 1;
+  $("btn-next").classList.toggle("hidden", step === 3);
+}
+
+// ---- models ---------------------------------------------------------------
+function modelRows() {
+  const flashOnly = $("flash-only").checked;
+  const main = (document.querySelector("input[name=main]:checked") || {}).value || S.ai.model;
+  const backups = new Set([...document.querySelectorAll("input.backup:checked")].map(i => i.value));
+  if (!document.querySelector("input.backup")) S.ai.fallbacks.forEach(m => backups.add(m));
+  const names = models.filter(m => !flashOnly || m.includes("flash") || m === main || backups.has(m));
+  const rows = names.map(m => {
+    const tr = document.createElement("tr");
+    const r = document.createElement("input"); r.type = "radio"; r.name = "main"; r.value = m; r.checked = m === main;
+    const b = document.createElement("input"); b.type = "checkbox"; b.className = "backup"; b.value = m; b.checked = backups.has(m) && m !== main;
+    r.addEventListener("change", () => { if (r.checked) b.checked = false; });
+    const td = (child, cls) => { const t = document.createElement("td"); if (cls) t.className = cls;
+      if (child instanceof Node) t.appendChild(child); else t.textContent = child || ""; return t; };
+    const status = document.createElement("span");
+    const t = tests[m];
+    if (t) { status.textContent = t.pending ? "Testing…" : t.message; status.className = t.pending ? "muted" : (t.ok ? "ok" : "bad"); }
+    else status.textContent = "";
+    const btn = document.createElement("button"); btn.type = "button"; btn.textContent = "Test";
+    btn.addEventListener("click", () => testModel(m));
+    tr.append(td(r, "c"), td(b, "c"), td(m), td(status), td(btn));
+    return tr;
+  });
+  $("model-rows").replaceChildren(...rows);
+}
+
+async function listModels() {
+  say("ai-msg", "Checking the key with Google…", "muted");
+  $("btn-models").disabled = true;
+  try {
+    const data = await call("/api/settings/ai/models", { api_key: $("key").value.trim() });
+    models = data.models;
+    [S.ai.model, ...S.ai.fallbacks].forEach(m => { if (m && S.ai.key_set && !models.includes(m)) models.push(m); });
+    $("models").classList.remove("hidden");
+    modelRows();
+    say("ai-msg", `Key accepted. ${models.length} chat models available.`, "ok");
+  } catch (e) { say("ai-msg", e.message, "bad"); }
+  finally { $("btn-models").disabled = false; }
+}
+
+async function testModel(m) {
+  tests[m] = { pending: true }; modelRows();
+  try { tests[m] = await call("/api/settings/ai/test", { api_key: $("key").value.trim(), model: m }); }
+  catch (e) { tests[m] = { ok: false, message: e.message }; }
+  modelRows();
+}
+
+async function testAll() {
+  $("btn-test-all").disabled = true;
+  for (const r of [...document.querySelectorAll("input[name=main]")].map(i => i.value)) await testModel(r);
+  $("btn-test-all").disabled = false;
+}
+
+async function saveAI() {
+  const mainEl = document.querySelector("input[name=main]:checked");
+  const model = mainEl ? mainEl.value : (S.ai.key_set ? S.ai.model : "");
+  const fallbacks = document.querySelector("input.backup")
+    ? [...document.querySelectorAll("input.backup:checked")].map(i => i.value).filter(m => m !== model)
+    : S.ai.fallbacks;
+  if (!model) { say("ai-msg", "Click “Check key & list models” and choose a main model first.", "bad"); return false; }
+  try {
+    const data = await call("/api/settings/ai", { provider: $("provider").value, api_key: $("key").value.trim(), model, fallbacks });
+    S = data.settings; $("key").value = ""; render();
+    say("ai-msg", `Saved. Main model ${S.ai.model}` + (S.ai.fallbacks.length ? `, backups ${S.ai.fallbacks.join(", ")}` : "") + ". Used from the next question on.", "ok");
+    return true;
+  } catch (e) { say("ai-msg", e.message, "bad"); return false; }
+}
+
+// ---- QuickBooks -------------------------------------------------------------
+function download(url) { const a = document.createElement("a"); a.href = url; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); }
+
+async function livePoll() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    const runs = s.recent_runs || [];
+    const latest = runs[0];
+    const box = $("live");
+    if (latest && latest.status === "running") {
+      box.textContent = `Connected. Syncing now (${latest.responses_ok || 0} of ${latest.requests_sent || "?"} steps)…`;
+      box.className = "warn";
+    } else if (latest && ["success", "partial"].includes(latest.status)) {
+      const names = (s.companies || []).map(c => c.company_name).join(", ");
+      box.textContent = `Connected. Last sync ${latest.status === "partial" ? "finished with some skipped parts" : "finished"} at ${s.last_successful_sync} UTC` +
+        (names ? ` — company: ${names}.` : ".");
+      box.className = latest.status === "success" ? "ok" : "warn";
+    } else if (latest) {
+      box.textContent = `The Web Connector reached the app, but the last session ended with “${latest.status}”: ${latest.error_message || "see the status page"}.`;
+      box.className = "bad";
+    } else {
+      box.textContent = "Waiting for the Web Connector… (this updates by itself after you click Update Selected)";
+      box.className = "muted";
+    }
+
+  } catch (e) { /* app restarting */ }
+}
+
+// ---- wire up --------------------------------------------------------------
+$("btn-models").addEventListener("click", listModels);
+$("flash-only").addEventListener("change", modelRows);
+$("btn-test-all").addEventListener("click", testAll);
+$("btn-save-ai").addEventListener("click", saveAI);
+$("key").addEventListener("keydown", e => { if (e.key === "Enter") listModels(); });
+$("btn-remove-key").addEventListener("click", async () => {
+  if (!confirm("Remove the saved API key? The AI chat stops working until you add one again.")) return;
+  try { S = (await call("/api/settings/ai/remove-key")).settings; render(); say("ai-msg", "Key removed.", "ok"); }
+  catch (e) { say("ai-msg", e.message, "bad"); }
+});
+$("btn-qwc").addEventListener("click", () => download("/download/qwc"));
+$("btn-other-qwc").addEventListener("click", () => {
+  const n = $("other-name").value.trim();
+  if (!n) { $("other-name").focus(); return; }
+  download("/download/qwc?name=" + encodeURIComponent(n));
+});
+$("btn-show-pass").addEventListener("click", async () => {
+  const span = $("qb-pass");
+  if ($("btn-show-pass").textContent === "Hide") { span.textContent = "••••••••••"; $("btn-show-pass").textContent = "Show"; return; }
+  try { span.textContent = (await call("/api/settings/qbwc-password")).password; $("btn-show-pass").textContent = "Hide"; }
+  catch (e) { span.textContent = e.message; }
+});
+$("btn-copy-pass").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText((await call("/api/settings/qbwc-password")).password);
+        $("btn-copy-pass").textContent = "Copied"; setTimeout(() => $("btn-copy-pass").textContent = "Copy", 1500); }
+  catch (e) { $("btn-copy-pass").textContent = "Copy failed – use Show"; }
+});
+$("sync-every").addEventListener("change", async () => {
+  try { S = (await call("/api/settings/sync", { sync_every_minutes: Number($("sync-every").value) })).settings; render();
+        say("sync-msg", "Saved. It goes into the .qwc file you download next.", "ok"); }
+  catch (e) { say("sync-msg", e.message, "bad"); }
+});
+$("raw-xml").addEventListener("change", async () => {
+  try { S = (await call("/api/settings/sync", { save_raw_xml: $("raw-xml").checked })).settings; render(); say("raw-msg", "Saved.", "ok"); }
+  catch (e) { say("raw-msg", e.message, "bad"); }
+});
+$("btn-stop").addEventListener("click", async () => {
+  if (!confirm("Stop QB AI Insights? The Web Connector cannot sync until you start it again.")) return;
+  try { await call("/api/shutdown"); say("stop-msg", "Stopped. You can close this tab.", "ok"); }
+  catch (e) { say("stop-msg", e.message, "bad"); }
+});
+$("btn-back").addEventListener("click", () => { step = Math.max(1, step - 1); showStep(); });
+$("btn-next").addEventListener("click", async () => {
+  if (step === 1) {
+    const typed = $("key").value.trim();
+    if (typed || document.querySelector("input[name=main]")) { if (!(await saveAI())) return; }
+    else if (!S.ai.key_set) { say("ai-msg", "Paste your API key and choose a model first.", "bad"); return; }
+  }
+  step = Math.min(3, step + 1); showStep(); window.scrollTo(0, 0);
+});
+$("btn-finish").addEventListener("click", async () => {
+  if (!S.ai.key_set) { say("finish-msg", "Save an AI key first (step 1).", "bad"); return; }
+  try { await call("/api/setup/complete"); location.href = "/chat"; }
+  catch (e) { say("finish-msg", e.message, "bad"); }
+});
+
+fetch("/api/settings").then(r => r.json()).then(s => {
+  S = s; render();
+  if (WIZARD) {
+    document.title = "QB AI Insights - setup";
+    $("title").textContent = "Welcome — let’s set things up";
+    $("intro").textContent = "Two short steps: choose the AI model with your API key, then connect QuickBooks through the Web Connector. Nothing here changes QuickBooks; this app only reads.";
+    $("steps").classList.remove("hidden");
+    $("wizard-nav").classList.remove("hidden");
+    $("card-finish").classList.remove("hidden");
+    if (!s.setup_done) $("nav").classList.add("hidden");
+    showStep();
+  } else {
+    document.title = "QB AI Insights - settings";
+    $("intro").textContent = "Changes apply immediately; no restart needed.";
+    $("card-data").classList.remove("hidden");
+    $("card-stop").classList.toggle("hidden", !s.can_stop);
+  }
+  livePoll(); setInterval(livePoll, 3000);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QB AI Insights - chat</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --ink:#1f2328; --muted:#6a737d; --line:#e3e6ea; --accent:#0b57d0; --bg:#f6f7f9; --bad:#b00020; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", system-ui, sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:.8rem 1.5rem; display:flex; gap:1.5rem; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:1.1rem; margin:0; }
+  header nav a { color:var(--accent); text-decoration:none; font-weight:600; margin-right:1rem; }
+  #info { color:var(--muted); font-size:.88rem; }
+  #company { font:inherit; font-size:.88rem; padding:.2rem .3rem; max-width:320px; }
+  main { max-width:900px; margin:0 auto; padding:1.2rem 1.2rem 9rem; }
+  .msg { margin:1rem 0; }
+  .user .bubble { background:#dbe7fd; margin-left:auto; max-width:75%; }
+  .assistant .bubble { background:#fff; border:1px solid var(--line); }
+  .bubble { padding:.75rem 1rem; border-radius:10px; line-height:1.5; width:fit-content; max-width:100%; overflow-x:auto; }
+  .bubble p { margin:.3rem 0; }
+  .bubble table, .data table { border-collapse:collapse; margin:.4rem 0; font-size:.88rem; }
+  .bubble th, .bubble td, .data th, .data td { border:1px solid var(--line); padding:.25rem .5rem; text-align:left; }
+  .bubble th, .data th { background:#f0f2f5; }
+  .error .bubble { border-color:var(--bad); color:var(--bad); }
+  details.data { margin:.4rem 0 0 .2rem; font-size:.85rem; color:var(--muted); }
+  details.data summary { cursor:pointer; }
+  .call { background:#fff; border:1px solid var(--line); border-radius:8px; padding:.5rem .7rem; margin:.4rem 0; color:var(--ink); overflow-x:auto; }
+  .call code { font-size:.82rem; }
+  .meta { color:var(--muted); font-size:.8rem; margin-top:.25rem; }
+  .chart { background:#fff; border:1px solid var(--line); border-radius:10px; padding:.7rem .9rem; margin:.5rem 0; max-width:760px; }
+  .chart h3 { font-size:.95rem; margin:0 0 .3rem; }
+  .chart svg text { font-family:"Segoe UI", system-ui, sans-serif; }
+  .actions { display:flex; gap:.5rem; margin:.4rem 0; flex-wrap:wrap; }
+  .actions a, .actions button { font-size:.82rem; border:1px solid var(--line); background:#fff; color:var(--accent);
+    border-radius:6px; padding:.25rem .7rem; text-decoration:none; cursor:pointer; }
+  #composer { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--line); padding:.8rem; }
+  #composer .inner { max-width:900px; margin:0 auto; }
+  #examples { display:flex; gap:.4rem; flex-wrap:wrap; margin-bottom:.5rem; }
+  #examples button { border:1px solid var(--line); background:var(--bg); border-radius:999px; padding:.25rem .7rem; cursor:pointer; font-size:.82rem; }
+  form { display:flex; gap:.5rem; }
+  textarea { flex:1; resize:none; height:3rem; padding:.6rem; font:inherit; border:1px solid #c9ced6; border-radius:8px; }
+  #send { padding:0 1.2rem; border:0; border-radius:8px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
+  #send:disabled { opacity:.5; cursor:default; }
+  #warn { color:var(--bad); font-weight:600; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>QB AI Insights</h1>
+  <nav><a href="/">Sync status</a><a href="/chat">AI chat</a><a href="/settings">Settings</a></nav>
+  <select id="company" class="hidden" title="Which company file to ask about"></select>
+  <span id="info">Loading…</span>
+</header>
+<main id="log">
+  <p id="warn"></p>
+  <div class="msg assistant"><div class="bubble">
+    <p>Ask about the synced QuickBooks data: revenue, expenses and profit by month, comparisons between periods, expenses by vendor, sales by customer or item, inventory values, overdue invoices and bills, possible duplicates, the balance sheet, balances and contacts.</p>
+    <p>This assistant is read-only and cannot change anything in QuickBooks. Every figure comes from a lookup you can inspect under <b>Data used</b>.</p>
+  </div></div>
+</main>
+<div id="composer"><div class="inner">
+  <div id="examples"></div>
+  <form id="form">
+    <textarea id="q" placeholder="Ask a question about the company…" maxlength="2000"></textarea>
+    <button id="send" type="submit">Ask</button>
+  </form>
+</div></div>
+
+<script>
+"use strict";
+// Everything from the server is inserted with textContent / createElement,
+// never innerHTML, so names typed into QuickBooks can't inject HTML.
+const log = document.getElementById("log");
+const form = document.getElementById("form");
+const input = document.getElementById("q");
+const send = document.getElementById("send");
+const history = [];
+
+const EXAMPLES = [
+  "Show revenue, expenses and profit by month.",
+  "Compare the last two months and explain what changed.",
+  "What are our expenses by vendor?",
+  "Which invoices are overdue?",
+  "Are there any possible duplicate bills?",
+  "What is the total inventory value of Hockey Sticks?",
+  "Chart revenue and expenses by month.",
+  "Export all invoices as a spreadsheet.",
+];
+
+function el(tag, attrs, text) {
+  const node = document.createElement(tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+// Inline **bold** only.
+function inline(parent, text) {
+  const parts = String(text).split("**");
+  parts.forEach((part, i) => {
+    if (!part) return;
+    parent.appendChild(i % 2 === 1 ? el("strong", null, part) : document.createTextNode(part));
+  });
+}
+
+// Tiny, safe markdown: headings, bullet/numbered lists, pipe tables, paragraphs.
+function renderMarkdown(text) {
+  const root = document.createDocumentFragment();
+  const lines = String(text).replace(/\r/g, "").split("\n");
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^\s*\|/.test(line)) {
+      const rows = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i])) { rows.push(lines[i]); i++; }
+      const cells = r => r.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+      const table = el("table");
+      let first = true;
+      rows.forEach(r => {
+        if (/^[\s|:-]+$/.test(r) && r.includes("-")) return;  // |---|---| separator line
+        const tr = el("tr");
+        cells(r).forEach(c => { const td = el(first ? "th" : "td"); inline(td, c); tr.appendChild(td); });
+        table.appendChild(tr);
+        first = false;
+      });
+      root.appendChild(table);
+      continue;
+    }
+    if (/^\s*([-*]|\d+\.)\s+/.test(line)) {
+      const ordered = /^\s*\d+\./.test(line);
+      const list = el(ordered ? "ol" : "ul");
+      while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])) {
+        const li = el("li"); inline(li, lines[i].replace(/^\s*([-*]|\d+\.)\s+/, "")); list.appendChild(li); i++;
+      }
+      root.appendChild(list);
+      continue;
+    }
+    const h = line.match(/^(#{1,4})\s+(.*)$/);
+    if (h) { const node = el("p"); inline(node.appendChild(el("strong")), h[2]); root.appendChild(node); i++; continue; }
+    if (line.trim()) { const p = el("p"); inline(p, line); root.appendChild(p); }
+    i++;
+  }
+  return root;
+}
+
+function tableFrom(rows) {
+  if (!Array.isArray(rows) || !rows.length || typeof rows[0] !== "object") return null;
+  const cols = Object.keys(rows[0]);
+  const table = el("table");
+  const head = el("tr");
+  cols.forEach(c => head.appendChild(el("th", null, c)));
+  table.appendChild(head);
+  rows.forEach(r => {
+    const tr = el("tr");
+    cols.forEach(c => tr.appendChild(el("td", null, r[c] === null || r[c] === undefined ? "" : r[c])));
+    table.appendChild(tr);
+  });
+  return table;
+}
+
+function renderCalls(calls) {
+  const details = el("details", { class: "data" });
+  details.appendChild(el("summary", null, `Data used (${calls.length} lookup${calls.length === 1 ? "" : "s"})`));
+  calls.forEach(c => {
+    const box = el("div", { class: "call" });
+    box.appendChild(el("code", null, `${c.name}(${JSON.stringify(c.args || {})})`));
+    if (c.error) { box.appendChild(el("div", { class: "meta" }, "Error: " + c.error)); }
+    const res = c.result || {};
+    if (res.as_of_utc) box.appendChild(el("div", { class: "meta" }, "Data as of " + res.as_of_utc + " UTC"));
+    if (res.note) box.appendChild(el("div", { class: "meta" }, res.note));
+    for (const key of ["totals", "totals_by_type"]) {
+      const t = tableFrom(res[key]); if (t) { box.appendChild(el("div", { class: "meta" }, key.replace(/_/g, " "))); box.appendChild(t); }
+    }
+    if (res.company) { const t = tableFrom([res.company]); if (t) box.appendChild(t); }
+    const rowsTable = tableFrom(res.rows);
+    if (rowsTable) box.appendChild(rowsTable);
+    details.appendChild(box);
+  });
+  return details;
+}
+
+// ---- charts: drawn locally as SVG (no internet library needed) ----
+const SVGNS = "http://www.w3.org/2000/svg";
+const COLORS = ["#0b57d0", "#e8710a", "#188038"];
+function svgEl(tag, attrs, text) {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+  if (text !== undefined) n.textContent = String(text);
+  return n;
+}
+function fmt(v, format) {
+  const n = Number(v);
+  if (format === "percent") return n.toLocaleString(undefined, { maximumFractionDigits: 1 }) + "%";
+  if (format === "number") return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function short(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+
+function renderChart(spec) {
+  const box = el("div", { class: "chart" });
+  box.appendChild(el("h3", null, spec.title || "Chart"));
+  const series = spec.series || [];
+  const labels = spec.labels || [];
+  const all = series.flatMap(s => s.values.map(Number));
+  const lo = Math.min(0, ...all), hi = Math.max(0, ...all) || 1;
+  const W = 700, horiz = spec.type === "horizontal_bar";
+  let H, svg;
+  if (horiz) {
+    const rowH = 22 * Math.max(1, series.length) + 8;
+    H = 20 + labels.length * rowH + 10;
+    svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img" });
+    const x0 = 210, x1 = W - 90, scale = v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
+    labels.forEach((lab, i) => {
+      const y = 14 + i * rowH;
+      svg.appendChild(svgEl("text", { x: x0 - 8, y: y + rowH / 2, "text-anchor": "end", "font-size": 12,
+        "dominant-baseline": "middle", fill: "#3c4043" }, short(lab, 30)));
+      series.forEach((s, k) => {
+        const v = Number(s.values[i]), a = scale(Math.min(0, v)), b = scale(Math.max(0, v));
+        const by = y + 4 + k * 22;
+        svg.appendChild(svgEl("rect", { x: a, y: by, width: Math.max(1, b - a), height: 16, rx: 3, fill: COLORS[k % 3] }));
+        svg.appendChild(svgEl("text", { x: b + 5, y: by + 12, "font-size": 11, fill: "#3c4043" }, fmt(v, spec.format)));
+      });
+    });
+  } else {
+    H = 300;
+    svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img" });
+    const left = 70, right = W - 15, top = 15, bottom = H - 70;
+    const y = v => bottom - (v - lo) / (hi - lo) * (bottom - top);
+    for (let t = 0; t <= 4; t++) {  // gridlines and axis values
+      const v = lo + (hi - lo) * t / 4, yy = y(v);
+      svg.appendChild(svgEl("line", { x1: left, x2: right, y1: yy, y2: yy, stroke: "#e3e6ea" }));
+      svg.appendChild(svgEl("text", { x: left - 6, y: yy + 4, "text-anchor": "end", "font-size": 11, fill: "#5f6368" }, fmt(v, spec.format)));
+    }
+    const n = labels.length, slot = (right - left) / Math.max(1, n);
+    labels.forEach((lab, i) => {
+      const cx = left + slot * (i + .5);
+      svg.appendChild(svgEl("text", { x: cx, y: bottom + 14, "text-anchor": "end", "font-size": 11, fill: "#3c4043",
+        transform: `rotate(-35 ${cx} ${bottom + 14})` }, short(lab, 16)));
+    });
+    if (spec.type === "line") {
+      series.forEach((s, k) => {
+        const pts = s.values.map((v, i) => `${left + slot * (i + .5)},${y(Number(v))}`).join(" ");
+        svg.appendChild(svgEl("polyline", { points: pts, fill: "none", stroke: COLORS[k % 3], "stroke-width": 2.5 }));
+        s.values.forEach((v, i) => {
+          const c = svgEl("circle", { cx: left + slot * (i + .5), cy: y(Number(v)), r: 3.5, fill: COLORS[k % 3] });
+          c.appendChild(svgEl("title", {}, `${labels[i]}: ${fmt(v, spec.format)}`));
+          svg.appendChild(c);
+        });
+      });
+    } else {
+      const bw = Math.min(46, slot * .8 / Math.max(1, series.length));
+      series.forEach((s, k) => s.values.forEach((v, i) => {
+        v = Number(v);
+        const x = left + slot * (i + .5) - bw * series.length / 2 + k * bw;
+        const r = svgEl("rect", { x, y: y(Math.max(0, v)), width: bw - 2, height: Math.max(1, Math.abs(y(v) - y(0))),
+          rx: 2, fill: COLORS[k % 3] });
+        r.appendChild(svgEl("title", {}, `${labels[i]}: ${fmt(v, spec.format)}`));
+        svg.appendChild(r);
+      }));
+    }
+    svg.appendChild(svgEl("line", { x1: left, x2: right, y1: y(0), y2: y(0), stroke: "#9aa0a6" }));
+  }
+  box.appendChild(svg);
+  if (series.length > 1) {
+    const legend = el("div", { class: "meta" });
+    series.forEach((s, k) => {
+      const sw = el("span", null, "■ ");
+      sw.style.color = COLORS[k % 3];
+      legend.appendChild(sw);
+      legend.appendChild(document.createTextNode(s.name + "   "));
+    });
+    box.appendChild(legend);
+  }
+  const actions = el("div", { class: "actions" });
+  const png = el("button", { type: "button" }, "Download as image (PNG)");
+  png.addEventListener("click", () => {
+    const clone = svg.cloneNode(true);
+    clone.setAttribute("width", W * 2); clone.setAttribute("height", H * 2);
+    const bg = svgEl("rect", { x: 0, y: 0, width: W, height: H, fill: "#fff" });
+    clone.insertBefore(bg, clone.firstChild);
+    const img = new Image();
+    img.onload = () => {
+      const cv = document.createElement("canvas"); cv.width = W * 2; cv.height = H * 2;
+      cv.getContext("2d").drawImage(img, 0, 0);
+      const a = document.createElement("a");
+      a.href = cv.toDataURL("image/png"); a.download = (spec.title || "chart").replace(/[^\w-]+/g, "_") + ".png"; a.click();
+    };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+  });
+  actions.appendChild(png);
+  box.appendChild(actions);
+  return box;
+}
+
+function renderExtras(calls) {
+  const frag = document.createDocumentFragment();
+  for (const c of calls) {
+    const res = c.result || {};
+    if (res.chart) frag.appendChild(renderChart(res.chart));
+    if (typeof res.download_url === "string" && res.download_url.startsWith("/export/")) {
+      const bar = el("div", { class: "actions" });
+      const a = el("a", { href: withCompany(res.download_url) }, "Download CSV: " + (res.description || "export"));
+      bar.appendChild(a);
+      frag.appendChild(bar);
+    }
+  }
+  return frag;
+}
+
+function addMessage(role, text, extra) {
+  const wrap = el("div", { class: "msg " + role });
+  const bubble = el("div", { class: "bubble" });
+  if (role === "assistant") bubble.appendChild(renderMarkdown(text)); else bubble.textContent = text;
+  wrap.appendChild(bubble);
+  if (extra && extra.tool_calls && extra.tool_calls.length) {
+    wrap.appendChild(renderExtras(extra.tool_calls));
+    wrap.appendChild(renderCalls(extra.tool_calls));
+  }
+  if (extra && extra.model) wrap.appendChild(el("div", { class: "meta" }, "Answered by " + extra.model));
+  log.appendChild(wrap);
+  window.scrollTo(0, document.body.scrollHeight);
+  return wrap;
+}
+
+async function ask(question) {
+  addMessage("user", question);
+  const pending = addMessage("assistant", "Looking at your QuickBooks data…");
+  const started = Date.now();
+  const bubble = pending.querySelector(".bubble");
+  const timer = setInterval(() => {
+    const secs = Math.round((Date.now() - started) / 1000);
+    bubble.textContent = `Looking at your QuickBooks data… ${secs}s` +
+      (secs >= 20 ? " (the AI service is slow right now; it will try a backup model if needed)" : "");
+  }, 1000);
+  send.disabled = true;
+  try {
+    const r = await fetch("/api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: question, history: history.slice(-10), company: currentCompany() }),
+    });
+    const data = await r.json().catch(() => ({ error: "Unexpected server response." }));
+    pending.remove();
+    if (!r.ok || data.error) {
+      const w = addMessage("assistant", data.error || ("Error " + r.status));
+      w.classList.add("error");
+      return;
+    }
+    addMessage("assistant", data.answer, data);
+    history.push({ role: "user", text: question }, { role: "assistant", text: data.answer });
+  } catch (e) {
+    pending.remove();
+    addMessage("assistant", "Could not reach the local service. Is run.bat still running?").classList.add("error");
+  } finally {
+    clearInterval(timer);
+    send.disabled = false;
+    input.focus();
+  }
+}
+
+form.addEventListener("submit", ev => {
+  ev.preventDefault();
+  const q = input.value.trim();
+  if (!q || send.disabled) return;
+  input.value = "";
+  ask(q);
+});
+input.addEventListener("keydown", ev => {
+  if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); form.requestSubmit(); }
+});
+
+const ex = document.getElementById("examples");
+EXAMPLES.forEach(q => {
+  const b = el("button", { type: "button" }, q);
+  b.addEventListener("click", () => { if (!send.disabled) ask(q); });
+  ex.appendChild(b);
+});
+
+// ---- company picker (only shown when more than one company file is synced) ----
+const picker = document.getElementById("company");
+function remembered() { try { return localStorage.getItem("qbai.company"); } catch (e) { return null; } }
+function remember(v) { try { localStorage.setItem("qbai.company", v); } catch (e) { /* storage blocked */ } }
+function currentCompany() { return picker.value || null; }
+function withCompany(url) {
+  const c = currentCompany();
+  return c ? url + (url.includes("?") ? "&" : "?") + "company=" + encodeURIComponent(c) : url;
+}
+
+fetch("/api/status").then(r => r.json()).then(s => {
+  const companies = s.companies || [];
+  const saved = remembered();
+  companies.forEach(c => {
+    const o = el("option", { value: c.company_file }, c.company_name);
+    o.title = c.company_file;
+    picker.appendChild(o);
+  });
+  if (saved && companies.some(c => c.company_file === saved)) picker.value = saved;
+  picker.classList.toggle("hidden", companies.length < 2);
+  const info = document.getElementById("info");
+  const showInfo = () => {
+    const c = companies.find(x => x.company_file === picker.value) || companies[0];
+    info.textContent = (companies.length < 2 ? (c ? c.company_name + " · " : "No company synced yet · ") : "") +
+      "last sync " + (s.last_successful_sync || "never") + " UTC · " +
+      (s.ai.configured ? `${s.ai.provider} / ${s.ai.model}` : "AI not configured");
+  };
+  showInfo();
+  picker.addEventListener("change", () => {
+    remember(picker.value);
+    showInfo();
+    history.length = 0;  // a new company starts a fresh conversation
+    addMessage("assistant", "Now answering about " + picker.options[picker.selectedIndex].text + ".");
+  });
+  if (!s.ai.configured) {
+    const w = document.getElementById("warn");
+    w.textContent = s.ai.message + " ";
+    w.appendChild(el("a", { href: "/settings" }, "Open Settings"));
+  }
+}).catch(() => {});
+</script>
+</body>
+</html>
