@@ -879,10 +879,17 @@ class Database:
                 total = conn.execute(
                     f"SELECT COUNT(*) FROM {table} WHERE company_file = ?", (company_file,)
                 ).fetchone()[0]
-                state = conn.execute(
-                    "SELECT * FROM sync_state WHERE company_file = ? AND entity = ?",
-                    (company_file, table),
-                ).fetchone()
+                if table == "other_lists":  # three lists share this table, each with its own bookmark
+                    state = conn.execute(
+                        "SELECT MAX(last_synced_at) AS last_synced_at, MIN(last_mode) AS last_mode, "
+                        "SUM(records_last_run) AS records_last_run FROM sync_state "
+                        "WHERE company_file = ? AND entity LIKE 'names:%'", (company_file,)).fetchone()
+                    state = state if state and state["last_synced_at"] else None
+                else:
+                    state = conn.execute(
+                        "SELECT * FROM sync_state WHERE company_file = ? AND entity = ?",
+                        (company_file, table),
+                    ).fetchone()
                 out.append({"entity": table, "records": total, **(dict(state) if state else {})})
         return out
 

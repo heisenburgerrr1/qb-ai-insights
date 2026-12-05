@@ -365,3 +365,9 @@ def test_deletion_types_unknown_at_this_version_are_dropped(tmp_path):
     sent2: list[str] = []
     run_session(client, responder, sent2)                # next time: straight to the good list
     assert len([r for r in sent2 if request_type(r) == "TxnDeletedQueryRq"]) == 2
+
+
+def test_name_lists_show_their_sync_time(synced):
+    _, db, _ = synced
+    row = next(r for r in db.list_counts(CF) if r["entity"] == "other_lists")
+    assert row["records"] == 3 and row["last_synced_at"] and row["last_mode"] == "full" and row["records_last_run"] == 3
